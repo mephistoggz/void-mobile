@@ -1,0 +1,7 @@
+<resources>
+    <string name="widget_description">Çalan şarkı; oynat, sonraki ve önceki düğmeleriyle.</string>
+    <string name="widget_previous">Önceki</string>
+    <string name="widget_play">Oynat veya duraklat</string>
+    <string name="widget_next">Sonraki</string>
+    <string name="widget_idle">Şu an çalan bir şey yok</string>
+</resources>
