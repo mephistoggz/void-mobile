@@ -1,6 +1,6 @@
 {
   "version": "1.2.0",
-  "apk": "https://github.com/mephistoggz/void-music/raw/main/android/release/Void-1.2.0.apk",
+  "apk": "https://github.com/mephistoggz/void-mobile/releases/download/v1.2.0/Void.apk",
   "notes": "Sleep timer, equalizer, volume normalization, crossfade, home-screen widget, Android Auto and a crop for playlist covers.",
   "notes_tr": "Uyku zamanlayıcı, ekolayzer, ses dengeleme, yumuşak geçiş, ana ekran aracı, Android Auto ve liste kapakları için kırpma."
 }

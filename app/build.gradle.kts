@@ -24,7 +24,7 @@ android {
         // Where the app looks for a newer version: a small file that names it and the address of its APK.
         buildConfigField(
             "String", "UPDATE_URL",
-            "\"https://raw.githubusercontent.com/mephistoggz/void-music/main/android/version.json\"",
+            "\"https://raw.githubusercontent.com/mephistoggz/void-mobile/main/version.json\"",
         )
     }
     signingConfigs {

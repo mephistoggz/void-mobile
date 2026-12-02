@@ -4,6 +4,8 @@ A native Android version of [Void](https://github.com/mephistoggz/void-music) (f
 the macOS music player by Burak Sarıkaya. Written in Kotlin with Jetpack Compose; nothing is shared
 with the Swift code, but the data model, the YouTube Music parsing and the feature set follow it.
 
+[Download the Android APK](https://github.com/mephistoggz/void-mobile/releases/latest/download/Void.apk) · [macOS app](https://github.com/mephistoggz/void-music)
+
 ## What it does
 
 - Search without an API key (songs, playlists, artists, albums), Explore and Charts.
@@ -21,7 +23,7 @@ with the Swift code, but the data model, the YouTube Music parsing and the featu
 - Five-band equalizer with presets, volume normalization and a crossfade of up to 12 seconds between songs.
 - A home-screen widget, a favourite button in the notification and on the lock screen, Android Auto (browse, search, resume) and Bluetooth or headset buttons.
 - A square crop with drag and pinch when you pick a playlist cover.
-- Checks `android/version.json` in the main repository for a newer release and offers the download.
+- Checks `version.json` in this repository for a newer release and offers the download.
 
 It is distributed as an APK only. Taking audio straight from YouTube is against YouTube's terms,
 so it cannot go on Google Play, and it can stop working when YouTube changes something; updating
@@ -54,3 +56,9 @@ Keep the same key for every release, or Android will refuse to install an update
 
 GPL-3.0 (see `LICENSE`), because it links NewPipeExtractor. Parts ported from the macOS app are
 MIT, © Burak Sarıkaya (see `NOTICE`).
+
+## Screenshots
+
+<img src="screenshots/home.png" width="160" alt="Home">
+<img src="screenshots/player.png" width="160" alt="Player">
+<img src="screenshots/library.png" width="160" alt="Library">
