@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -36,8 +38,11 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -105,12 +110,19 @@ fun SettingsScreen(env: RowEnv) {
                     modifier = Modifier.semantics { contentDescription = s.crossfade },
                 )
             }
+            // Without a transition length there is nothing to mix, so switching this on sets one.
+            SwitchRow(s.smartMix, s.smartMixNote, prefs.smartMix && prefs.crossfade > 0) { on ->
+                model.settings.update { it.copy(smartMix = on, crossfade = if (on && it.crossfade == 0) 8 else it.crossfade) }
+            }
             GoRow(s.sleepTimer, sleepSummary(model)) { model.sleepSheet = true }
 
             Label(s.account)
             Column(Modifier.padding(horizontal = 16.dp)) {
                 if (account.signedIn) {
                     Text(s.signedInNote, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (prefs.accountName.isNotEmpty()) {
+                        Text(s.syncedWith(prefs.accountName), fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 8.dp))
+                    }
                     library.accountSync?.let {
                         Text(
                             s.lastSynced + ": " + DateUtils.getRelativeTimeSpanString(it).toString(),
@@ -122,6 +134,11 @@ fun SettingsScreen(env: RowEnv) {
                         FilledTonalButton(enabled = !account.busy, onClick = { model.account.sync() }) { Text(s.syncNow) }
                         OutlinedButton(onClick = { model.account.signOut() }) { Text(s.signOut) }
                         if (account.busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    }
+                    // One address can hold several YouTube Music libraries; this picks another of them.
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        TextButton(enabled = !account.asking, onClick = { model.account.askIdentities() }) { Text(s.switchAccount) }
+                        if (account.asking) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                     }
                 } else {
                     Text(s.signInNote, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -289,4 +306,54 @@ fun SignInPane(env: RowEnv, onBack: () -> Unit, onDone: () -> Unit) {
             },
         )
     }
+}
+
+/**
+ * Asks which YouTube Music library to sync with, when the sign-in holds more than one: the
+ * Google account's own and the brand accounts tied to the same address.
+ */
+@Composable
+fun AccountChooser(env: RowEnv) {
+    val model = env.model
+    val s = LocalStrings.current
+    val account by model.account.state.collectAsStateWithLifecycle()
+    LaunchedEffect(account.onlyOne) {
+        if (account.onlyOne) {
+            model.say(s.onlyOneAccount)
+            model.account.clearOnlyOne()
+        }
+    }
+    val choices = account.choices ?: return
+    AlertDialog(
+        onDismissRequest = { model.account.choose(null) },
+        title = { Text(s.chooseAccount) },
+        text = {
+            Column {
+                Text(s.chooseAccountNote, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(Modifier.padding(top = 10.dp).heightIn(max = 340.dp).verticalScroll(rememberScrollState())) {
+                    for (identity in choices) {
+                        val current = model.account.isCurrent(identity)
+                        Row(
+                            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable { model.account.choose(identity) }
+                                .padding(vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Cover(identity.photo, Modifier.size(46.dp), CircleShape)
+                            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                                Text(identity.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    identity.note.ifBlank { if (identity.page == null) s.ownChannel else s.brandAccount },
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (current) Icon(Icons.Rounded.CheckCircle, s.inUse, tint = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = { model.account.choose(null) }) { Text(s.cancel) } },
+    )
 }

@@ -56,6 +56,23 @@ data class BrowsePage(
 
 data class Credentials(val cookie: String, val sapisid: String)
 
+/**
+ * One of the YouTube Music libraries a single Google sign-in can open: the person's own channel, a
+ * brand account that hangs off the same e-mail address, or another Google account signed in beside it.
+ */
+data class Identity(
+    val name: String,
+    val note: String,
+    val photo: String?,
+    /** The brand account's page id; null for the Google account's own channel. */
+    val page: String?,
+    /** Which of the signed-in Google accounts this belongs to, counted from 0. */
+    val user: Int,
+    val selected: Boolean,
+) {
+    val key: String get() = "$user:${page ?: ""}"
+}
+
 enum class SearchKind { Songs, Playlists, Artists, Albums }
 
 /** How a playlist leaves the account: deleted for good, or only taken out of the library. */
@@ -70,13 +87,17 @@ class Innertube(
     private val http: OkHttpClient = defaultClient(),
 ) {
     @Volatile var credentials: Credentials? = null
+    /** The brand account requests are made as, or null for the Google account's own channel. */
+    @Volatile var page: String? = null
+    @Volatile var authUser: Int = 0
     @Volatile var language: String = "en"
     @Volatile var country: String = "US"
 
     // region Requests
 
-    suspend fun call(body: JsonObject, path: String = "browse", query: String = ""): JsonElement =
+    suspend fun call(body: JsonObject, path: String = "browse", query: String = "", asOwner: Boolean = false): JsonElement =
         withContext(Dispatchers.IO) {
+            val brand = page?.takeIf { credentials != null && !asOwner }
             val payload = buildJsonObject {
                 body.forEach { (k, v) -> put(k, v) }
                 putJsonObject("context") {
@@ -86,6 +107,7 @@ class Innertube(
                         put("hl", language)
                         put("gl", country)
                     }
+                    if (brand != null) putJsonObject("user") { put("onBehalfOfUser", brand) }
                 }
             }
             val request = Request.Builder()
@@ -99,13 +121,14 @@ class Innertube(
                         // Signed in: private playlists and the user's library become readable.
                         header("Cookie", c.cookie)
                         header("Authorization", authorization(c.sapisid, System.currentTimeMillis() / 1000))
-                        header("X-Goog-AuthUser", "0")
+                        header("X-Goog-AuthUser", authUser.toString())
+                        if (brand != null) header("X-Goog-PageId", brand)
                     }
                 }
                 .build()
             val kind = when (path) {
                 "search" -> Issue.Kind.Search
-                "browse", "next" -> Issue.Kind.Browse
+                "browse", "next", "account/accounts_list" -> Issue.Kind.Browse
                 else -> Issue.Kind.Write
             }
             try {
@@ -348,6 +371,40 @@ class Innertube(
         return kind
     }
 
+    /** Adds many songs to an account playlist, a hundred per request, skipping ones it already has. */
+    suspend fun addAllToAccountList(list: String, videos: List<String>) {
+        for (part in videos.chunked(100)) {
+            write("browse/edit_playlist", buildJsonObject {
+                put("playlistId", list.removePrefix("VL"))
+                put("actions", buildJsonArray {
+                    part.forEach { video ->
+                        add(buildJsonObject {
+                            put("action", "ACTION_ADD_VIDEO")
+                            put("addedVideoId", video)
+                            put("dedupeOption", "DEDUPE_OPTION_SKIP")
+                        })
+                    }
+                })
+            })
+        }
+    }
+
+    /**
+     * The libraries this sign-in can open. One Google address often has several: the person's own
+     * channel and any brand accounts. Asked as the owner, so the answer does not depend on the choice.
+     */
+    suspend fun identities(): List<Identity> {
+        if (credentials == null) throw Issue(Issue.Kind.SignedOut)
+        val json = call(
+            buildJsonObject {
+                put("requestType", "ACCOUNTS_LIST_REQUEST_TYPE_CHANNEL_SWITCHER")
+                put("callCircumstance", "SWITCHING_USERS_FULL")
+            },
+            path = "account/accounts_list", asOwner = true,
+        )
+        return identities(json)
+    }
+
     /** Every playlist in the signed-in library (including Liked Music) with its tracks. */
     suspend fun accountLists(): List<AccountList> {
         val links = load("FEmusic_liked_playlists").sections.flatMap { it.links }.filter { it.id.startsWith("VL") }.distinctBy { it.id }
@@ -407,6 +464,41 @@ class Innertube(
                 if (string((like?.get("target") as? JsonObject)?.get("playlistId")) == playlistId) return Removal.Unsave
             }
             return null
+        }
+
+        private val PAGE_ID = Regex("^\\d{5,40}$")
+        private val AUTH_USER = Regex("[?&]authuser=(\\d{1,2})")
+        private val PAGE_IN_LINK = Regex("[?&]pageid=(\\d{5,40})")
+
+        /** Collects the accounts of an account-switcher answer wherever they sit. */
+        fun identities(json: JsonElement): List<Identity> {
+            val found = ArrayList<Identity>()
+            fun visit(node: JsonElement?) {
+                when (node) {
+                    is JsonObject -> {
+                        val item = (node["accountItem"] ?: node["accountItemRenderer"]) as? JsonObject
+                        val name = text(item?.get("accountName"))
+                        if (item != null && !name.isNullOrBlank()) {
+                            if ((item["isDisabled"] as? JsonPrimitive)?.content != "true") {
+                                val link = string(first("signinUrl", item)).orEmpty()
+                                val page = string(first("pageId", item)) ?: PAGE_IN_LINK.find(link)?.groupValues?.get(1)
+                                found += Identity(
+                                    name = name,
+                                    note = text(item["accountByline"]).orEmpty(),
+                                    photo = cover(item["accountPhoto"]),
+                                    page = page?.takeIf { PAGE_ID.matches(it) },
+                                    user = AUTH_USER.find(link)?.groupValues?.get(1)?.toIntOrNull() ?: 0,
+                                    selected = (item["isSelected"] as? JsonPrimitive)?.content == "true",
+                                )
+                            }
+                        } else node.values.forEach { visit(it) }
+                    }
+                    is JsonArray -> node.forEach { visit(it) }
+                    else -> {}
+                }
+            }
+            visit(json)
+            return found.distinctBy { it.key }
         }
 
         fun authorization(sapisid: String, time: Long): String {

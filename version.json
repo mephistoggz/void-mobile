@@ -1,6 +1,6 @@
 {
-  "version": "1.2.0",
-  "apk": "https://github.com/mephistoggz/void-mobile/releases/download/v1.2.0/Void.apk",
-  "notes": "Sleep timer, equalizer, volume normalization, crossfade, home-screen widget, Android Auto and a crop for playlist covers.",
-  "notes_tr": "Uyku zamanlayıcı, ekolayzer, ses dengeleme, yumuşak geçiş, ana ekran aracı, Android Auto ve liste kapakları için kırpma."
+  "version": "1.3.0",
+  "apk": "https://github.com/mephistoggz/void-mobile/raw/main/release/Void-1.3.0.apk",
+  "notes": "Choose which YouTube Music account to sync with, import Spotify playlists, an animated listening summary, and smart transitions that match tempo and keep vocals apart.",
+  "notes_tr": "Eşitlenecek YouTube Music hesabını seçme, Spotify listelerini aktarma, animasyonlu dinleme özeti ve tempoyu eşleyip vokalleri çakıştırmayan akıllı geçiş."
 }

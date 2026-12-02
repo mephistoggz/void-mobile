@@ -22,6 +22,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.click
 import app.nocturne.ui.Ambient
 import java.io.File
 import androidx.compose.ui.test.onRoot
@@ -37,6 +38,9 @@ import app.nocturne.net.Release
 import app.nocturne.net.SearchKind
 import app.nocturne.playback.PlayerState
 import app.nocturne.ui.AppModel
+import app.nocturne.ui.ImportState
+import app.nocturne.net.Identity
+import app.nocturne.data.Span
 import app.nocturne.ui.Dialog
 import app.nocturne.ui.MenuTarget
 import app.nocturne.ui.Screen
@@ -130,6 +134,16 @@ class ScreensTest {
                 searches = listOf("daft punk", "tarkan kuzu kuzu"),
                 downloads = songs.take(2).associate { it.id to DownloadEntry(it.id, it.id + ".m4a", 3_600_000) },
             )
+        }
+        // Three weeks of listening for the summary: evenings mostly, some songs far more than others.
+        val day = 24 * 3600_000L
+        val evening = java.time.LocalDate.now().atTime(21, 10).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        for (back in 0 until 21) {
+            if (back % 6 == 4) continue
+            songs.forEachIndexed { i, song ->
+                val times = (5 - i) * (if (back % 3 == 0) 2 else 1) - (back % 2)
+                repeat(maxOf(0, times)) { n -> app.stats.add(song, song.duration.toInt(), true, evening - back * day + (n - i) * 1500_000L) }
+            }
         }
     }
 
@@ -282,7 +296,64 @@ class ScreensTest {
         shot("25-update")
         rule.runOnUiThread { model.dialog = null }
 
-        rule.runOnUiThread { model.back(); model.showPlayer = true }
+        // What came with 1.3.0. First the smart transition: switching it on sets a length when there is none.
+        // The note about the sleep timer has said its piece; let it leave before the next pictures.
+        rule.mainClock.advanceTimeBy(12_000)
+        app.settings.update { it.copy(crossfade = 0, smartMix = true) }
+        rule.onNodeWithText("Akıllı geçiş").performScrollTo().performClick()
+        rule.waitForIdle()
+        check(app.settings.value.smartMix && app.settings.value.crossfade == 8) { "the smart transition did not switch on" }
+        shot("26-settings-smart-mix")
+        // One sign-in with two YouTube Music libraries: the question that is asked.
+        app.settings.update { it.copy(accountName = "Meyus") }
+        rule.runOnUiThread {
+            app.account.preview(
+                listOf(
+                    Identity("Meyus", "@meyus", null, null, 0, true),
+                    Identity("Void Müzik", "@voidmuzik · 128 abone", null, "112233445566778899001", 0, false),
+                    Identity("Gece Kayıtları", "", null, "998877665544332211009", 0, false),
+                )
+            )
+        }
+        shot("27-account-chooser")
+        rule.onNodeWithText("Void Müzik").performClick()
+        rule.waitForIdle()
+        check(app.account.state.value.choices == null) { "the question did not close" }
+        app.settings.update { it.copy(accountName = "") }
+
+        // A list brought over from a file, then looked up song by song on YouTube Music.
+        rule.runOnUiThread { model.back(); model.openImport() }
+        shot("28-import")
+        val export = File(app.cacheDir, "Yaz_2026.csv")
+        export.writeText(
+            "Track Name,Artist Name(s),Duration (ms)\n" + songs.joinToString("\n") { "\"${it.title}\",\"${it.artist}\",${(it.duration * 1000).toInt()}" } +
+                "\n\"Böyle Bir Şarkı Hiç Olmadı Qxzv\",\"Kimse Bilmez Wjq\",200000"
+        )
+        rule.runOnUiThread { model.importFile(Uri.fromFile(export)) }
+        waitFor("the file") { model.importState is ImportState.Found }
+        val read = (model.importState as ImportState.Found).list
+        check(read.name == "Yaz 2026" && read.songs.size == 6) { "read ${read.name} with ${read.songs.size} songs" }
+        shot("28-import-found")
+        rule.runOnUiThread { model.runImport(read, false) }
+        waitFor("the lookups", 60_000) { model.importState is ImportState.Done }
+        val done = model.importState as ImportState.Done
+        println("import: ${done.found} of ${done.total} found, missed ${done.missed.map { it.title }}")
+        check(done.found >= 4 && done.missed.any { it.title.startsWith("Böyle") }) { "found ${done.found}, missed ${done.missed}" }
+        shot("28-import-done")
+        rule.runOnUiThread { model.resetImport(); model.back() }
+
+        // The listening summary, page by page.
+        rule.runOnUiThread { model.showRecap = true }
+        shot("29-recap-1", 2500)
+        for (page in 2..9) {
+            rule.onRoot().performTouchInput { click(Offset(width * 0.8f, height * 0.6f)) }
+            shot("29-recap-$page", 2500)
+        }
+        rule.runOnUiThread { model.recapSpan = Span.Month }
+        shot("29-recap-month", 1500)
+        rule.runOnUiThread { model.showRecap = false; model.recapSpan = Span.Year }
+
+        rule.runOnUiThread { model.open(Screen.Settings); model.back(); model.showPlayer = true }
         shot("16-player", 5000)
 
         // The adaptive theme, as it looks once the cover's colour has been read.

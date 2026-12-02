@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Search
@@ -38,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -62,6 +64,9 @@ fun HomeScreen(env: RowEnv) {
     val account by model.account.state.collectAsStateWithLifecycle()
     val recent = remember(library.history, library.tracks) { library.resolve(library.history.take(12)) }
     val hour = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
+    val stats by model.app.stats.state.collectAsStateWithLifecycle()
+    // The summary is offered once about ten minutes have been listened to.
+    val heard = remember(stats) { stats.days.values.sumOf { day -> day.seconds.values.sum() } >= 600 }
     val shelves = remember(library.lists, library.accountLists, library.listOrder, account.signedIn) {
         library.shelves(account.signedIn)
     }
@@ -110,6 +115,28 @@ fun HomeScreen(env: RowEnv) {
                 }
                 Shortcut(Icons.Rounded.Download, s.downloads, s.trackCount(library.downloads.size), Modifier.weight(1f)) {
                     model.open(Screen.Downloads)
+                }
+            }
+        }
+        if (heard) {
+            item(key = "recap") {
+                // The way into the listening summary, once there is something to tell.
+                Row(
+                    Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp).fillMaxWidth().clip(MaterialTheme.shapes.medium)
+                        .background(Brush.horizontalGradient(listOf(palette.glow.copy(alpha = 0.30f), palette.card.copy(alpha = 0.72f))))
+                        .border(1.dp, palette.ink.copy(alpha = 0.06f), MaterialTheme.shapes.medium)
+                        .clickable { model.showRecap = true }.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Canvas(Modifier.size(40.dp)) { eclipse(Offset(size.width / 2, size.height / 2), size.width * 0.3f, palette.glow, palette.disc) }
+                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                        Text(s.recap, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            s.recapTeaser, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = palette.muted)
                 }
             }
         }

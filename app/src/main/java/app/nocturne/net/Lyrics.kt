@@ -75,6 +75,19 @@ object Lyrics {
         return plain.lines().filter { it.isNotBlank() }.mapIndexed { i, text -> Line(i, null, text) }
     }
 
+    /**
+     * Where the singing begins and ends, from lyrics with times: seconds from the start to the first
+     * line, and to the end of the last one (its length is guessed from how long lines usually take).
+     * Null when the lyrics carry no times.
+     */
+    fun voice(lines: List<Line>): Pair<Double, Double>? {
+        val times = lines.mapNotNull { it.time }
+        if (times.size < 4) return null
+        val gaps = times.zipWithNext { a, b -> b - a }.filter { it > 0.3 }.sorted()
+        val usual = if (gaps.isEmpty()) 4.0 else gaps[gaps.size / 2]
+        return times.first() to times.last() + usual.coerceIn(2.0, 7.0)
+    }
+
     fun current(lines: List<Line>, seconds: Double): Int? =
         lines.lastOrNull { (it.time ?: Double.POSITIVE_INFINITY) <= seconds + 0.25 }?.id
 }

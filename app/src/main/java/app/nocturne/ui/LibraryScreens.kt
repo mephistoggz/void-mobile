@@ -24,6 +24,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AudioFile
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Download
@@ -107,6 +109,10 @@ fun LibraryScreen(env: RowEnv) {
                         Shortcut(Icons.Rounded.AudioFile, s.localFiles, s.trackCount(library.localFiles.size), Modifier.weight(1f)) {
                             model.open(Screen.LocalFiles)
                         }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Shortcut(Icons.Rounded.AutoAwesome, s.recapShort, s.recapTile, Modifier.weight(1f)) { model.showRecap = true }
+                        Shortcut(Icons.Rounded.SwapHoriz, "Spotify", s.importTile, Modifier.weight(1f)) { model.openImport() }
                     }
                 }
             }

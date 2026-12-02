@@ -308,6 +308,131 @@ class Strings(val turkish: Boolean) {
     val later get() = t("Later", "Sonra")
     val skipVersion get() = t("Skip this version", "Bu sürümü atla")
 
+    // Choosing between the libraries of one sign-in
+    val chooseAccount get() = t("Which account?", "Hangi hesap?")
+    val chooseAccountNote get() = t(
+        "This Google sign-in has more than one YouTube Music account. Pick the one whose playlists and likes Void should sync with.",
+        "Bu Google oturumuna bağlı birden fazla YouTube Music hesabı var. Void'ın çalma listelerini ve beğenilerini eşitleyeceği hesabı seç."
+    )
+    val switchAccount get() = t("Switch account", "Hesap değiştir")
+    val onlyOneAccount get() = t(
+        "This sign-in has only this one YouTube Music account.", "Bu oturuma bağlı yalnızca bu YouTube Music hesabı var."
+    )
+    fun syncedWith(name: String) = if (turkish) "Eşitlenen hesap: $name" else "Syncing with: $name"
+    val inUse get() = t("In use", "Kullanılıyor")
+    val ownChannel get() = t("Google account", "Google hesabı")
+    val brandAccount get() = t("Brand account", "Marka hesabı")
+
+    // Bringing lists in from elsewhere
+    val importTitle get() = t("Import from Spotify", "Spotify'dan aktar")
+    val importShort get() = t("Bring a playlist over", "Çalma listesi getir")
+    val importNote get() = t(
+        "Paste the link of a Spotify playlist or album. In Spotify: Share, then Copy link. The list has to be public.",
+        "Bir Spotify çalma listesinin ya da albümünün bağlantısını yapıştır. Spotify'da: Paylaş, sonra Bağlantıyı kopyala. Liste herkese açık olmalı."
+    )
+    val importHint get() = t("Spotify link", "Spotify bağlantısı")
+    val importFetch get() = t("Find the list", "Listeyi getir")
+    val importFile get() = t("Choose a file", "Dosya seç")
+    val importFileNote get() = t(
+        "For lists longer than 100 songs, or private ones: export the list as a CSV file (for example with Exportify) and choose that file here. A text file with one \"Artist - Song\" per line works too.",
+        "100 şarkıdan uzun ya da gizli listeler için: listeyi CSV dosyası olarak dışa aktar (örneğin Exportify ile) ve o dosyayı burada seç. Her satırında \"Sanatçı - Şarkı\" olan bir metin dosyası da olur."
+    )
+    fun importCut(n: Int) = if (turkish) "Spotify bağlantıyla yalnızca ilk $n şarkıyı veriyor. Listenin tamamı için dosyadan aktar."
+        else "Spotify only gives the first $n songs through a link. For the whole list, import from a file."
+    val importStart get() = t("Import", "Aktar")
+    val importToYouTube get() = t("Also create it in my YouTube Music account", "YouTube Music hesabımda da oluştur")
+    fun importProgress(done: Int, total: Int) = if (turkish) "$done / $total şarkı aranıyor" else "Looking up song $done of $total"
+    fun importDone(found: Int, total: Int) = if (turkish) "$total şarkıdan $found tanesi aktarıldı" else "$found of $total songs imported"
+    val importMissed get() = t("Not found on YouTube Music", "YouTube Music'te bulunamayanlar")
+    val importNothing get() = t("None of the songs could be found.", "Şarkıların hiçbiri bulunamadı.")
+    val importFailed get() = t(
+        "This list could not be read. It may be private, or the link may not be a playlist or album.",
+        "Bu liste okunamadı. Gizli olabilir ya da bağlantı bir çalma listesi veya albüm olmayabilir."
+    )
+    val importEmptyFile get() = t("No songs were found in this file.", "Bu dosyada şarkı bulunamadı.")
+    val importAnother get() = t("Import another", "Başka bir liste aktar")
+    val openList get() = t("Open the playlist", "Çalma listesini aç")
+    fun songCount(n: Int) = if (turkish) "$n şarkı" else if (n == 1) "1 song" else "$n songs"
+    val stop get() = t("Stop", "Durdur")
+
+    // Listening summary
+    val recap get() = t("Your listening summary", "Dinleme özetin")
+    val recapShort get() = t("Summary", "Özet")
+    val recapTeaser get() = t("Your top songs and artists, as a story.", "En çok dinlediklerin, bir hikâye gibi.")
+    val thisMonth get() = t("This month", "Bu ay")
+    val thisYear get() = t("This year", "Bu yıl")
+    val allTime get() = t("All time", "Tüm zamanlar")
+    fun monthName(month: Int) = (if (turkish) listOf(
+        "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık",
+    ) else listOf(
+        "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December",
+    )).getOrElse(month - 1) { "" }
+    fun recapTitle(span: app.nocturne.data.Span, year: Int, month: Int) = when (span) {
+        app.nocturne.data.Span.Month -> if (turkish) "${monthName(month)} özetin" else "Your ${monthName(month)}"
+        app.nocturne.data.Span.Year -> if (turkish) "$year özetin" else "Your $year"
+        app.nocturne.data.Span.All -> if (turkish) "Void'daki tüm zamanların" else "All your time in Void"
+    }
+    val recapIntro get() = t("Here is what you listened to.", "Neler dinlediğine bir bakalım.")
+    val tapToContinue get() = t("Tap to go on, hold to pause", "İlerlemek için dokun, durdurmak için basılı tut")
+    val youListened get() = t("You listened for", "Toplam")
+    val minutesWord get() = t("minutes", "dakika")
+    val minutesTail get() = t("of music.", "müzik dinledin.")
+    fun hoursOf(hours: Int) = if (turkish) "Bu, yaklaşık $hours saat eder." else "That is about $hours hours."
+    fun daysNonStop(days: String) = if (turkish) "Hiç durmadan $days gün demek." else "$days days without a pause."
+    val topArtist get() = t("Your number one artist", "Bir numaralı sanatçın")
+    fun minutesTogether(n: Int) = if (turkish) "$n dakika birlikteydiniz" else "$n minutes together"
+    val topArtists get() = t("The artists you kept coming back to", "Dönüp dolaşıp geldiğin sanatçılar")
+    val topSong get() = t("Your song", "Senin şarkın")
+    fun playedTimes(n: Int) = if (turkish) "$n kez çaldın" else if (n == 1) "Played once" else "Played $n times"
+    val topSongs get() = t("Your top songs", "En çok dinlediğin şarkılar")
+    val whenYouListen get() = t("When you listen", "Ne zaman dinliyorsun")
+    fun dayPart(part: Int) = when (part) {
+        0 -> t("Night owl", "Gece kuşu")
+        1 -> t("Early bird", "Sabah insanı")
+        2 -> t("Afternoon listener", "Öğleden sonracı")
+        else -> t("Evening listener", "Akşamcı")
+    }
+    fun dayPartNote(part: Int) = when (part) {
+        0 -> t("Most of your music plays while others sleep.", "Müziğinin çoğu herkes uyurken çalıyor.")
+        1 -> t("Your day starts with music.", "Günün müzikle başlıyor.")
+        2 -> t("Your afternoons have a soundtrack.", "Öğleden sonraların müzikli geçiyor.")
+        else -> t("Evenings are when your music plays.", "Müziğin en çok akşamları çalıyor.")
+    }
+    fun peakHour(hour: Int) = if (turkish) "En yoğun saat: %02d:00".format(hour) else "Busiest hour: %02d:00".format(hour)
+    val inNumbers get() = t("In numbers", "Sayılarla")
+    val differentSongs get() = t("different songs", "farklı şarkı")
+    val differentArtists get() = t("different artists", "farklı sanatçı")
+    val daysWithMusic get() = t("days with music", "müzikli gün")
+    val longestStreak get() = t("days in a row", "gün üst üste")
+    fun bestDay(day: Int, month: Int, minutes: Int) =
+        if (turkish) "En çok dinlediğin gün $day ${monthName(month)}: $minutes dakika" else "Your biggest day was ${monthName(month)} $day: $minutes minutes"
+    val recapEnd get() = t("That was your summary", "İşte özetin")
+    val playTop get() = t("Play my top songs", "En çok dinlediklerimi çal")
+    val saveTop get() = t("Make it a playlist", "Çalma listesi yap")
+    val shareRecap get() = t("Share", "Paylaş")
+    val shareFailed get() = t("The picture could not be shared.", "Resim paylaşılamadı.")
+    val recapEmpty get() = t(
+        "Your summary fills up as you listen. Void counts what you play from this version on, and only on this phone.",
+        "Özetin dinledikçe dolar. Void, bu sürümden itibaren çaldıklarını sayıyor; sayım yalnızca bu telefonda kalır."
+    )
+    val recapEmptySpan get() = t("Nothing was played in this period yet.", "Bu dönemde henüz bir şey çalınmadı.")
+    fun topOf(title: String) = if (turkish) "$title: en çok dinlenenler" else "$title: top songs"
+    val minutesShort get() = t("min", "dk")
+    val topArtistShort get() = t("Top artist", "Bir numara")
+
+    /** 1.406 in Turkish, 1,406 in English. */
+    fun grouped(n: Int) = "%,d".format(java.util.Locale.US, n).let { if (turkish) it.replace(',', '.') else it }
+    val recapTile get() = t("Your listening", "Dinlediklerin")
+    val importTile get() = t("Import a list", "Liste aktar")
+    val smartMixNeedsFade get() = t("Sets the transition to 8 seconds when it is off.", "Geçiş kapalıysa 8 saniyeye ayarlar.")
+
+    // Smart transitions
+    val smartMix get() = t("Smart mix", "Akıllı geçiş")
+    val smartMixNote get() = t(
+        "Listens to both songs and mixes them like a DJ would: matches the tempo and lines up the beats when they are close, swaps the basses, skips the silence, and uses the lyrics to keep two voices from singing over each other. The slider sets the longest a mix may take.",
+        "İki şarkıyı da dinler ve bir DJ gibi bağlar: tempolar yakınsa eşitleyip vuruşları hizalar, basları değiş tokuş eder, aradaki sessizliği atar ve şarkı sözlerine bakarak iki vokalin üst üste binmesini önler. Kaydırıcı bir geçişin en fazla ne kadar süreceğini belirler."
+    )
+
     companion object {
         private val en = Strings(false)
         private val tr = Strings(true)

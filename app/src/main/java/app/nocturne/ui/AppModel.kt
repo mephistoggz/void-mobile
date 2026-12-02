@@ -34,6 +34,14 @@ import app.nocturne.net.Release
 import app.nocturne.net.Updates
 import app.nocturne.BuildConfig
 import app.nocturne.net.SearchKind
+import app.nocturne.net.ForeignList
+import app.nocturne.net.ForeignSong
+import app.nocturne.net.Lists
+import app.nocturne.net.Match
+import app.nocturne.net.Spotify
+import app.nocturne.data.Span
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -62,6 +70,18 @@ sealed interface Screen {
     data object Settings : Screen { override val key = "settings" }
     data object SignIn : Screen { override val key = "signin" }
     data object Equalizer : Screen { override val key = "equalizer" }
+    data object Import : Screen { override val key = "import" }
+}
+
+/** Where bringing a list in from elsewhere stands. */
+sealed interface ImportState {
+    data object Idle : ImportState
+    data object Loading : ImportState
+    data class Found(val list: ForeignList) : ImportState
+    data class Matching(val list: ForeignList, val done: Int) : ImportState
+    data class Done(val name: String, val total: Int, val found: Int, val missed: List<ForeignSong>, val open: Screen?) : ImportState
+    /** [empty] is a file without songs; otherwise [kind] says what went wrong. */
+    data class Failed(val kind: Issue.Kind?, val empty: Boolean = false) : ImportState
 }
 
 sealed interface PageState {
@@ -318,6 +338,116 @@ class AppModel(val app: NocturneApp) : ViewModel() {
     }
 
     // endregion
+    // region Import
+
+    var importLink by mutableStateOf("")
+    var importState by mutableStateOf<ImportState>(ImportState.Idle)
+        private set
+    private var importJob: Job? = null
+
+    /** Opens the import page; with a link it starts reading the list at once. */
+    fun openImport(link: String = "") {
+        if (importState !is ImportState.Matching) {
+            importLink = link.trim()
+            importState = ImportState.Idle
+        }
+        open(Screen.Import)
+        if (link.isNotBlank() && importState is ImportState.Idle) fetchImport()
+    }
+
+    fun resetImport() {
+        importJob?.cancel()
+        importState = ImportState.Idle
+        importLink = ""
+    }
+
+    fun fetchImport() {
+        val link = importLink.trim()
+        if (link.isEmpty()) return
+        importJob?.cancel()
+        importState = ImportState.Loading
+        importJob = viewModelScope.launch {
+            importState = try {
+                ImportState.Found(Spotify.load(app.http, link))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ImportState.Failed((e as? Issue)?.kind ?: Issue.Kind.Browse)
+            }
+        }
+    }
+
+    /** A list exported to a file: CSV from an export tool, or plain "Artist - Song" lines. */
+    fun importFile(uri: Uri?) {
+        uri ?: return
+        importJob?.cancel()
+        importState = ImportState.Loading
+        importJob = viewModelScope.launch {
+            val read = withContext(Dispatchers.IO) {
+                runCatching {
+                    // Not every place a file can come from tells its name; the address usually ends in it.
+                    val name = runCatching {
+                        app.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                            ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+                    }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/')
+                    val text = app.contentResolver.openInputStream(uri)?.use { it.readBytes().take(4_000_000).toByteArray().toString(Charsets.UTF_8) }.orEmpty()
+                    (name?.substringBeforeLast('.')?.replace('_', ' ')?.trim().orEmpty().ifEmpty { s.newPlaylist }) to Lists.read(text)
+                }.getOrNull()
+            }
+            importState = if (read == null || read.second.isEmpty()) ImportState.Failed(null, empty = true)
+            else ImportState.Found(ForeignList(read.first, "", null, read.second.take(2000)))
+        }
+    }
+
+    /** Looks every song up on YouTube Music, a few at a time, and makes a playlist of the ones found. */
+    fun runImport(list: ForeignList, toAccount: Boolean) {
+        importJob?.cancel()
+        importState = ImportState.Matching(list, 0)
+        importJob = viewModelScope.launch {
+            val gate = Semaphore(4)
+            var done = 0
+            val found = list.songs.map { song ->
+                async {
+                    gate.withPermit {
+                        val hit = runCatching { Match.pick(song, app.innertube.searchSongs(Match.query(song))) }.getOrNull()
+                        done++
+                        (importState as? ImportState.Matching)?.let { importState = it.copy(done = done) }
+                        hit
+                    }
+                }
+            }.awaitAll()
+            val tracks = found.filterNotNull().distinctBy { it.id }
+            val missed = list.songs.filterIndexed { i, _ -> found[i] == null }
+            if (tracks.isEmpty()) {
+                importState = ImportState.Done(list.name, list.songs.size, 0, missed, null)
+                return@launch
+            }
+            fun finish(open: Screen) {
+                importState = ImportState.Done(list.name, list.songs.size, found.count { it != null }, missed, open)
+            }
+            if (toAccount && account.signedIn) {
+                account.create(list.name, tracks) { made ->
+                    finish(if (made != null) Screen.AccountPlaylist(made.id) else Screen.LocalList(library.createPlaylist(list.name, tracks)))
+                    if (made == null) say(s.createdOnPhoneOnly)
+                }
+            } else finish(Screen.LocalList(library.createPlaylist(list.name, tracks)))
+        }
+    }
+
+    // endregion
+    // region Listening summary
+
+    var showRecap by mutableStateOf(false)
+    var recapSpan by mutableStateOf(Span.Year)
+
+    /** Saves a summary's top songs as a playlist on the phone. */
+    fun saveTop(title: String, tracks: List<Track>) {
+        if (tracks.isEmpty()) return
+        library.createPlaylist(title, tracks)
+        say(s.savedPlaylist)
+    }
+
+    // endregion
     // region Updates
 
     /** Looks for a newer version. A check the user asked for always answers; the one at start-up only speaks up when there is news. */
@@ -439,6 +569,12 @@ class AppModel(val app: NocturneApp) : ViewModel() {
         searchJob?.cancel()
         if (text.isEmpty()) {
             clearSearch()
+            return
+        }
+        // A Spotify link is a list to bring over, not something to search for.
+        if (Spotify.mentions(text)) {
+            clearSearch()
+            openImport(Regex("https?://\\S+|spotify:\\S+").find(text)?.value ?: text)
             return
         }
         // A pasted link opens what it points at instead of searching for its text.

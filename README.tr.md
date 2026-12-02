@@ -29,15 +29,27 @@ YouTube Music listelerini Android telefonuna indir, çevrimdışı dinle. Arabay
 - **Kataloğu keşfet.** Şarkı, sanatçı, albüm veya liste ara. Keşfet’ten yeni çıkanlara, Listeler’den bölgesel sıralamalara ulaş.
 - **Yerel arşiv.** Telefonundaki ses dosyalarını çal, favorilerine ve dinleme geçmişine dön.
 - **Listelerini düzenle.** Listeleri ve içlerindeki şarkıları sürükleyerek sırala. Kapak seçip kırp. Oturum açtığında listelerin ve beğenilerin eşitlenir. Hesap listesini silmeyi onaylarsan o liste YouTube Music’ten de silinir.
+- **Doğru hesabı seç.** Aynı Google oturumuna bağlı birden fazla YouTube Music hesabı varsa hangisiyle eşitleneceğini sen seçersin. Sonradan **Ayarlar → Hesap değiştir** ile başka birine geçebilirsin.
+- **Spotify listelerini getir.** Herkese açık bir Spotify çalma listesinin veya albümünün bağlantısını **Arşiv → Spotify** bölümüne yapıştır ya da Spotify’ın paylaş menüsünden Void’i seç. Şarkılar YouTube Music’te tek tek bulunur ve yeni bir listeye eklenir. Bağlantıyla ilk 100 şarkı gelir. Daha uzun veya gizli listeler için dışa aktardığın CSV dosyasını seç.
+- **Dinleme özetini izle.** Bu ay, bu yıl veya tüm zamanlar için en çok dinlediğin şarkılar, sanatçılar ve saatler animasyonlu bir hikâye olarak gösterilir. Özet kartını paylaş veya en çok dinlediklerinden liste yap. Sayım 1.3.0 sürümünden itibaren tutulur ve telefondan çıkmaz.
 
 ### Ses ve oynatma
 
 - **Sesi ayarla.** Hazır ayarlı beş bantlı ekolayzeri kullan, parçalar arasındaki ses farkını dengele veya geçişleri 12 saniyeye kadar yumuşat.
+- **Şarkıları birbirine bağla.** Akıllı geçiş iki şarkıyı da dinler. Tempolar yakınsa eşitleyip vuruşları hizalar, basları değiş tokuş eder ve aradaki sessizliği atar. Eşzamanlı sözler varsa geçişi vokallerin üst üste binmeyeceği yere yerleştirir. Şarkıların tonunu veya düzenini değiştirmez, vokali müzikten ayırmaz.
 - **Çalmayı kontrol et.** Kilit ekranından, bildirimden, ana ekran aracından veya kulaklığından oynatmayı yönet. Android Auto ile arabadan arşive göz at, şarkı ara ve kaldığın yerden devam et.
 - **Uyku zamanlayıcısı kur.** 15–90 dakika arasından bir süre seç veya şarkının sonunda durdur. Ses, durmadan önce yavaşça kısılır.
 - **Sözleri takip et.** LRCLIB’den gelen sözler müzikle birlikte ilerler. Siyah-beyaz temayı kullan veya renkleri albüm kapağına uyarla. Arayüz Türkçe ve İngilizceyi destekler.
 
 ![Ekolayzer eğrisi, ses ayarları ve uyku zamanlayıcısı](docs/readme/audio.jpg)
+
+### Özet, Spotify aktarımı ve hesap seçimi
+
+<p align="center">
+  <a href="screenshots/recap.png"><img src="screenshots/recap.png" width="180" alt="Dinleme özeti"></a>
+  <a href="screenshots/import.png"><img src="screenshots/import.png" width="180" alt="Spotify’dan aktarma"></a>
+  <a href="screenshots/accounts.png"><img src="screenshots/accounts.png" width="180" alt="Hesap seçimi"></a>
+</p>
 
 <details>
 <summary>Ses ayarı ekranlarını tam boy aç</summary>

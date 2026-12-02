@@ -11,6 +11,7 @@ import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
@@ -42,6 +43,8 @@ import app.nocturne.audio.BlendProcessor
 import app.nocturne.audio.Equalizer
 import app.nocturne.audio.Leveler
 import app.nocturne.audio.ToneProcessor
+import app.nocturne.audio.VoiceHint
+import app.nocturne.net.Lyrics
 import app.nocturne.data.Prefs
 import app.nocturne.data.Track
 import app.nocturne.net.Streams
@@ -131,6 +134,27 @@ class PlaybackService : MediaLibraryService() {
     private var radioSeed: String? = null
     private val saver = Runnable { saveQueue() }
 
+    // Listening diary: how long the current song has really been heard.
+    private var heard: Track? = null
+    private var heardSince = 0L
+    private var heardMs = 0L
+    private var heardCounted = false
+
+    // Smart transitions: which song's position the reported one belongs to, and where the singing is.
+    private var shownEpoch = 0
+    private val voices = HashMap<String, Pair<Double, Double>?>()
+    private var hintJob: Job? = null
+    private var hintFor = ""
+
+    /** The sound of a song that was mixed in runs a little behind what the player counts; this is by how much. */
+    private fun lead(): Long = if (shownEpoch == blend.epoch) blend.leadMs else blend.priorLeadMs
+
+    /** The player as the rest of the phone sees it, with positions that match what is heard. */
+    private inner class Audible(player: Player) : ForwardingPlayer(player) {
+        override fun getCurrentPosition(): Long = (super.getCurrentPosition() - lead()).coerceAtLeast(0)
+        override fun getContentPosition(): Long = (super.getContentPosition() - lead()).coerceAtLeast(0)
+    }
+
     override fun onCreate() {
         super.onCreate()
         val upstream = DefaultDataSource.Factory(this, OkHttpDataSource.Factory(app.streamClient))
@@ -181,7 +205,7 @@ class PlaybackService : MediaLibraryService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         catalog = Catalog({ app.library.data }, { app.account.signedIn }, { app.strings })
-        session = MediaLibrarySession.Builder(this, player, callback).setSessionActivity(open).setCustomLayout(buttons()).build()
+        session = MediaLibrarySession.Builder(this, Audible(player), callback).setSessionActivity(open).setCustomLayout(buttons()).build()
 
         scope.launch { app.settings.state.collect { applySound(it) } }
         scope.launch { app.sleep.state.collectLatest { sleep(it) } }
@@ -196,6 +220,58 @@ class PlaybackService : MediaLibraryService() {
         equalizer.set(if (prefs.equalizer) prefs.eqGains.toFloatArray() else FloatArray(Equalizer.BANDS.size))
         leveler.enabled = prefs.normalize
         blend.seconds = prefs.crossfade
+        blend.smart = prefs.smartMix
+        if (!prefs.smartMix || prefs.crossfade == 0) blend.hint = null
+    }
+
+    /** Writes what has been heard of the current song into the listening diary. */
+    private fun noteListening(final: Boolean) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        val track = heard
+        if (track != null && heardSince > 0) {
+            val ms = (now - heardSince).coerceIn(0, 4 * 3600_000L)
+            heardMs += ms
+            val counts = !heardCounted && heardMs >= 30_000
+            if (counts) heardCounted = true
+            app.stats.add(track, (ms / 1000).toInt(), counts)
+        }
+        heardSince = if (!final && player.isPlaying) now else 0
+    }
+
+    /** A new song is current: close the diary entry of the one before and open the next. */
+    private fun turnListening() {
+        noteListening(final = false)
+        heard = player.currentMediaItem?.toTrack()
+        heardMs = 0
+        heardCounted = false
+    }
+
+    /** Looks up where the singing sits in the current song and the next, so a transition can avoid two voices at once. */
+    private fun hintVoices() {
+        val prefs = app.settings.value
+        if (!prefs.smartMix || prefs.crossfade == 0) return
+        val current = player.currentMediaItem?.toTrack() ?: return
+        val next = player.nextMediaItemIndex.takeIf { it != C.INDEX_UNSET }?.let { player.getMediaItemAt(it).toTrack() } ?: return
+        val key = current.id + ">" + next.id
+        if (key == hintFor) return
+        hintFor = key
+        blend.hint = null
+        hintJob?.cancel()
+        hintJob = scope.launch {
+            suspend fun voice(track: Track): Pair<Double, Double>? {
+                if (voices.containsKey(track.id)) return voices[track.id]
+                val found = runCatching { Lyrics.voice(Lyrics.fetch(track, app.http)) }.getOrNull()
+                if (voices.size > 60) voices.clear()
+                voices[track.id] = found
+                return found
+            }
+            val length = player.duration.takeIf { it > 0 }?.div(1000.0) ?: current.duration
+            val leaving = voice(if (length > 0) current.copy(duration = length) else current)
+            val arriving = voice(next)
+            if (hintFor != key) return@launch
+            val quietEnd = if (leaving != null && length > 0) (length - leaving.second).coerceAtLeast(0.0) else -1.0
+            blend.hint = VoiceHint(quietEnd, arriving?.first ?: -1.0)
+        }
     }
 
     /** Carries out the sleep timer: a slow fade at the end of the time, or a stop when the song is over. */
@@ -258,6 +334,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        noteListening(final = true)
         handler.removeCallbacks(saver)
         saveQueue(now = true)
         // The widget keeps the song but must not go on saying it is playing.
@@ -393,6 +470,10 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            // From here on the position belongs to the song that was just mixed in.
+            shownEpoch = blend.epoch
+            turnListening()
+            hintVoices()
             session?.setCustomLayout(buttons())
             recorded = null
             if (player.isPlaying) record()
@@ -401,7 +482,10 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (heard == null) heard = player.currentMediaItem?.toTrack()
+            noteListening(final = false)
             if (isPlaying) {
+                hintVoices()
                 failuresInARow = 0
                 player.currentMediaItem?.let { attempts.remove(it.mediaId) }
                 record()
@@ -410,11 +494,15 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun onTimelineChanged(timeline: Timeline, reason: Int) {
-            if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) scheduleSave()
+            if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) {
+                scheduleSave()
+                hintVoices()
+            }
         }
 
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
             app.settings.update { it.copy(shuffle = shuffleModeEnabled) }
+            hintVoices()
         }
 
         override fun onRepeatModeChanged(repeatMode: Int) {
@@ -497,7 +585,7 @@ class PlaybackService : MediaLibraryService() {
             val saved = SavedQueue(
                 tracks = (from until to).map { player.getMediaItemAt(it).toTrack() },
                 index = (player.currentMediaItemIndex - from).coerceAtLeast(0),
-                position = player.currentPosition.coerceAtLeast(0),
+                position = (player.currentPosition - lead()).coerceAtLeast(0),
             )
             val text = json.encodeToString(SavedQueue.serializer(), saved)
             if (now) queueFile.writeText(text) else scope.launch(Dispatchers.IO) { runCatching { queueFile.writeText(text) } }

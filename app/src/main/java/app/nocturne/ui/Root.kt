@@ -76,7 +76,7 @@ fun AppRoot(model: AppModel) {
             model.messages.collectLatest {
                 snackbars.currentSnackbarData?.dismiss()
                 overPlayer.currentSnackbarData?.dismiss()
-                (if (model.showPlayer) overPlayer else snackbars).showSnackbar(it)
+                (if (model.showPlayer || model.showRecap) overPlayer else snackbars).showSnackbar(it)
             }
         }
         // Android 13 and later ask before the playback and download notifications may appear.
@@ -89,8 +89,15 @@ fun AppRoot(model: AppModel) {
             }
         }
 
-        BackHandler(enabled = prefs.onboarded && model.crop == null && (model.showPlayer || model.screen != null || model.tab != Tab.Home)) {
-            if (model.showPlayer) model.showPlayer = false else model.back()
+        BackHandler(
+            enabled = prefs.onboarded && model.crop == null &&
+                (model.showRecap || model.showPlayer || model.screen != null || model.tab != Tab.Home)
+        ) {
+            when {
+                model.showRecap -> model.showRecap = false
+                model.showPlayer -> model.showPlayer = false
+                else -> model.back()
+            }
         }
 
         Box(Modifier.fillMaxSize()) {
@@ -129,6 +136,7 @@ fun AppRoot(model: AppModel) {
                             Screen.Settings -> SettingsScreen(env)
                             Screen.SignIn -> SignInScreen(env)
                             Screen.Equalizer -> EqualizerScreen(env)
+                            Screen.Import -> ImportScreen(env)
                         }
                     }
                 }
@@ -138,6 +146,8 @@ fun AppRoot(model: AppModel) {
                 enter = slideInVertically(tween(420)) { it } + fadeIn(tween(260)),
                 exit = slideOutVertically(tween(320)) { it } + fadeOut(tween(260)),
             ) { NowPlaying(env) }
+            // The listening summary is a story that takes the whole screen.
+            AnimatedVisibility(visible = model.showRecap, enter = fadeIn(tween(320)), exit = fadeOut(tween(260))) { RecapScreen(env) }
             SnackbarHost(overPlayer, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 8.dp))
             // The first-run questions cover everything until they are answered.
             AnimatedVisibility(visible = !prefs.onboarded, enter = fadeIn(tween(0)), exit = fadeOut(tween(500))) {
@@ -149,6 +159,7 @@ fun AppRoot(model: AppModel) {
         model.menu?.let { TrackMenuSheet(it, env) }
         if (model.sleepSheet) SleepSheet(env)
         Dialogs(env)
+        AccountChooser(env)
     }
 }
 

@@ -8,6 +8,7 @@ import app.nocturne.data.Library
 import app.nocturne.data.Track
 import app.nocturne.download.DownloadService
 import app.nocturne.audio.Blend
+import app.nocturne.audio.MixStyle
 import app.nocturne.audio.BlendProcessor
 import app.nocturne.audio.Equalizer
 import app.nocturne.audio.Leveler
@@ -301,5 +302,89 @@ class DeviceTest {
         var step = 0
         for (i in start + 2 until end) step = maxOf(step, kotlin.math.abs(all[i] - all[i - 2]))
         assertTrue("largest step $step", step < 20)
+    }
+
+    /** The smart transition through the same real output: nothing is lost, repeated or left hanging. */
+    @Test
+    fun theRealAudioOutputMixesTwoSongsTheSmartWay() {
+        val rate = 44100
+        // A kick on every beat over a held note; the second song a little faster.
+        fun song(bpm: Double, seconds: Int, hz: Double): ShortArray {
+            val x = ShortArray(seconds * rate * 2)
+            val beat = 60.0 / bpm
+            for (f in 0 until seconds * rate) {
+                val t = f.toDouble() / rate
+                val s = t % beat
+                val kick = if (s < 0.18) 0.5 * Math.exp(-s * 22) * Math.sin(2 * Math.PI * (55 + 60 * Math.exp(-s * 40)) * s) else 0.0
+                val v = ((kick + 0.12 * Math.sin(2 * Math.PI * hz * t)) * 30000).toInt().toShort()
+                x[f * 2] = v
+                x[f * 2 + 1] = v
+            }
+            return x
+        }
+        val a = song(120.0, 22, 220.0)
+        val b = song(124.0, 16, 330.0)
+        for (worker in listOf<java.util.concurrent.Executor?>(java.util.concurrent.Executor { it.run() }, null)) {
+            val heard = java.io.ByteArrayOutputStream()
+            val listener = org.robolectric.shadows.ShadowAudioTrack.OnAudioDataWrittenListener { _, data, _ -> heard.write(data) }
+            org.robolectric.shadows.ShadowAudioTrack.addAudioDataListener(listener)
+            val blend = (if (worker != null) Blend(worker) else Blend()).apply { seconds = 8; smart = true }
+            val sink = androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(app)
+                .setAudioProcessors(arrayOf(ToneProcessor(Equalizer(), Leveler()), BlendProcessor(blend))).build()
+            val format = androidx.media3.common.Format.Builder()
+                .setSampleMimeType(androidx.media3.common.MimeTypes.AUDIO_RAW)
+                .setPcmEncoding(androidx.media3.common.C.ENCODING_PCM_16BIT).setChannelCount(2).setSampleRate(rate).build()
+            var timeUs = 0L
+            fun feed(samples: ShortArray) {
+                var at = 0
+                while (at < samples.size) {
+                    val n = minOf(8820, samples.size - at)
+                    val buffer = java.nio.ByteBuffer.allocateDirect(n * 2).order(java.nio.ByteOrder.nativeOrder())
+                    buffer.asShortBuffer().put(samples, at, n)
+                    buffer.limit(n * 2)
+                    var tries = 0
+                    while (!sink.handleBuffer(buffer, timeUs, 1)) check(++tries < 1000) { "the output never took the sound" }
+                    timeUs += 100_000
+                    at += n
+                    // The second run has the study done on its own thread, as on a phone: leave it time.
+                    if (worker == null) Thread.sleep(2)
+                }
+            }
+            sink.configure(format, 0, null)
+            sink.play()
+            feed(a)
+            sink.configure(format, 0, null)
+            sink.handleDiscontinuity()
+            feed(b)
+            sink.playToEndOfStream()
+            var tries = 0
+            while (!sink.isEnded && tries++ < 400) sink.playToEndOfStream()
+            org.robolectric.shadows.ShadowAudioTrack.removeAudioDataListener(listener)
+            sink.reset()
+
+            val samples = java.nio.ByteBuffer.wrap(heard.toByteArray()).order(java.nio.ByteOrder.nativeOrder()).asShortBuffer()
+            val all = ShortArray(samples.remaining()).also { samples.get(it) }
+            val seconds = all.size / 2.0 / rate
+            // Shorter than the two songs end to end by the stretch they share, and by no more than that allows.
+            assertTrue("$seconds s came out", seconds in 27.5..37.6)
+            val d = blend.lastDecision
+            if (worker != null) {
+                assertNotNull(d)
+                assertEquals(MixStyle.Beat, d!!.style)
+                val expected = (a.size + b.size) / 2.0 / rate - (d.end - d.start)
+                assertEquals(expected, seconds, 0.35)
+            }
+            // The first song opens untouched, and the second one closes untouched.
+            assertTrue((8820 until 4 * rate).all { all[it] == a[it] })
+            assertTrue((1 until 4 * rate).all { all[all.size - it] == b[b.size - it] })
+            // No stretch of silence anywhere in the middle.
+            var quiet = 0
+            var longest = 0
+            for (i in 0 until all.size step 2) {
+                quiet = if (kotlin.math.abs(all[i].toInt()) < 40) quiet + 1 else 0
+                longest = maxOf(longest, quiet)
+            }
+            assertTrue("a gap of ${longest * 1000 / rate} ms", longest < rate / 20)
+        }
     }
 }

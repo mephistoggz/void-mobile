@@ -21,6 +21,12 @@ data class Prefs(
     val repeat: Int = 0,
     val signedIn: Boolean = false,
     val cookie: String = "",
+    /** The brand account chosen for syncing; empty for the Google account's own channel. */
+    val accountPage: String = "",
+    /** Which signed-in Google account the chosen library belongs to. */
+    val accountUser: Int = 0,
+    /** The chosen library's name, to show in Settings. */
+    val accountName: String = "",
     val askedNotifications: Boolean = false,
     /** False until the first-run questions (theme, then account) have been answered or skipped. */
     val onboarded: Boolean = false,
@@ -33,6 +39,8 @@ data class Prefs(
     val normalize: Boolean = false,
     /** Seconds the end of a song runs into the next one; 0 is off. */
     val crossfade: Int = 0,
+    /** Mix songs into each other by beat, key and voice instead of a plain fade. */
+    val smartMix: Boolean = true,
     /** Look for a newer version when the app starts. */
     val autoUpdate: Boolean = true,
     /** The newest version the user chose not to be told about again. */
@@ -55,6 +63,9 @@ class Settings(context: Context) {
         repeat = store.getInt("repeat", 0),
         signedIn = store.getBoolean("signedIn", false),
         cookie = store.getString("cookie", "") ?: "",
+        accountPage = store.getString("accountPage", "") ?: "",
+        accountUser = store.getInt("accountUser", 0),
+        accountName = store.getString("accountName", "") ?: "",
         askedNotifications = store.getBoolean("askedNotifications", false),
         onboarded = store.getBoolean("onboarded", false),
         equalizer = store.getBoolean("equalizer", false),
@@ -63,6 +74,7 @@ class Settings(context: Context) {
             .takeIf { it.size == 5 } ?: listOf(0f, 0f, 0f, 0f, 0f),
         normalize = store.getBoolean("normalize", false),
         crossfade = store.getInt("crossfade", 0),
+        smartMix = store.getBoolean("smartMix", true),
         autoUpdate = store.getBoolean("autoUpdate", true),
         skippedVersion = store.getString("skippedVersion", "") ?: "",
     )
@@ -82,6 +94,9 @@ class Settings(context: Context) {
             .putInt("repeat", next.repeat)
             .putBoolean("signedIn", next.signedIn)
             .putString("cookie", next.cookie)
+            .putString("accountPage", next.accountPage)
+            .putInt("accountUser", next.accountUser)
+            .putString("accountName", next.accountName)
             .putBoolean("askedNotifications", next.askedNotifications)
             .putBoolean("onboarded", next.onboarded)
             .putBoolean("equalizer", next.equalizer)
@@ -89,6 +104,7 @@ class Settings(context: Context) {
             .putString("eqGains", next.eqGains.joinToString(","))
             .putBoolean("normalize", next.normalize)
             .putInt("crossfade", next.crossfade)
+            .putBoolean("smartMix", next.smartMix)
             .putBoolean("autoUpdate", next.autoUpdate)
             .putString("skippedVersion", next.skippedVersion)
             .apply()

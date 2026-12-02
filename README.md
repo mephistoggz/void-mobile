@@ -29,15 +29,27 @@ Open a playlist and tap **Download all**. When the download finishes, open **Lib
 - **Explore the catalogue.** Find tracks, artists, albums and playlists. Browse new releases in Explore and regional rankings in Charts.
 - **Local library.** Play audio files from your phone and revisit your favourites and listening history.
 - **Manage playlists.** Drag to reorder playlists and tracks. Pick and crop your own cover. Signing in syncs likes and playlists. Deleting an account playlist also deletes it on YouTube Music after confirmation.
+- **Pick the right account.** When one Google sign-in holds more than one YouTube Music account, you choose which one to sync with. Switch later from **Settings → Switch account**.
+- **Bring Spotify playlists over.** Paste the link of a public Spotify playlist or album under **Library → Spotify**, or pick Void from Spotify’s share menu. Each song is looked up on YouTube Music and added to a new playlist. A link gives the first 100 songs. For longer or private lists, choose an exported CSV file.
+- **Watch your listening summary.** Your top songs, artists and hours for this month, this year or all time, told as an animated story. Share the summary card or turn your top songs into a playlist. Counting starts with 1.3.0 and never leaves the phone.
 
 ### Sound and playback
 
 - **Shape the sound.** Use a five-band equalizer with presets, normalize volume across tracks or blend songs with up to 12 seconds of crossfade.
+- **Mix one song into the next.** Smart mix listens to both songs. It matches the tempo and lines up the beats when they are close, swaps the basses and skips the silence in between. With synced lyrics it places the transition where the two voices do not sing over each other. It does not change a song’s key or arrangement, and it does not separate vocals from the music.
 - **Control playback anywhere.** Use the lock screen, notification, home-screen widget or headset. Android Auto lets you browse, search and resume playback from the car.
 - **Wind down.** Set the sleep timer for 15–90 minutes or the end of the track. The volume fades before playback stops.
 - **Follow the lyrics.** Read synced lyrics from LRCLIB. Use the monochrome theme or let the colours follow the cover art. The interface supports English and Turkish.
 
 ![Equalizer curve, sound preferences and sleep timer](docs/readme/audio.jpg)
+
+### Summary, Spotify import and account choice
+
+<p align="center">
+  <a href="screenshots/recap.png"><img src="screenshots/recap.png" width="180" alt="Listening summary"></a>
+  <a href="screenshots/import.png"><img src="screenshots/import.png" width="180" alt="Import from Spotify"></a>
+  <a href="screenshots/accounts.png"><img src="screenshots/accounts.png" width="180" alt="Choosing the account"></a>
+</p>
 
 <details>
 <summary>View the full sound settings screens</summary>

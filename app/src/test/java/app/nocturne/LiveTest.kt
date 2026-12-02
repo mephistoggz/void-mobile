@@ -96,4 +96,20 @@ class LiveTest {
         val request = Request.Builder().url(source.url).header("User-Agent", Streams.userAgentFor(source.url)).header("Range", "bytes=0-65535").build()
         client.newCall(request).execute().use { response -> println("range: ${response.code} ${response.header("Content-Range")}") }
     }
+
+    @Test
+    fun aSpotifyPlaylistIsReadAndItsSongsAreFoundOnYouTubeMusic() = runBlocking {
+        // Spotify's own "Today's Top Hits": public, always there, and changes every week.
+        val list = app.nocturne.net.Spotify.load(Innertube.defaultClient(), "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M?si=x")
+        println("spotify: ${list.name} / ${list.owner} / ${list.songs.size} songs / cut=${list.cut} / ${list.cover}")
+        assertTrue(list.songs.size >= 20 && list.songs.all { it.duration > 30 })
+        var found = 0
+        val tried = list.songs.take(12)
+        for (song in tried) {
+            val hit = runCatching { app.nocturne.net.Match.pick(song, api.searchSongs(app.nocturne.net.Match.query(song))) }.getOrNull()
+            if (hit != null) found++
+            println("  ${song.artists} - ${song.title} (${song.duration.toInt()}s) -> " + (hit?.let { "${it.artist} - ${it.title} (${it.duration.toInt()}s)" } ?: "NOT FOUND"))
+        }
+        assertTrue("only $found of ${tried.size} were found", found >= tried.size * 3 / 4)
+    }
 }

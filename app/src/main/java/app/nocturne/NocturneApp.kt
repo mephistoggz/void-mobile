@@ -5,6 +5,7 @@ import app.nocturne.data.Account
 import app.nocturne.data.Covers
 import app.nocturne.data.Library
 import app.nocturne.data.Settings
+import app.nocturne.data.Stats
 import app.nocturne.download.Downloads
 import app.nocturne.net.Innertube
 import app.nocturne.net.Streams
@@ -33,6 +34,7 @@ class NocturneApp : Application(), ImageLoaderFactory {
     lateinit var downloads: Downloads; private set
     lateinit var account: Account; private set
     lateinit var covers: Covers; private set
+    lateinit var stats: Stats; private set
     lateinit var player: PlayerConnection; private set
     val sleep = app.nocturne.playback.SleepTimer()
 
@@ -54,6 +56,7 @@ class NocturneApp : Application(), ImageLoaderFactory {
         settings = Settings(this)
         library = Library(File(filesDir, "library.json"))
         covers = Covers(this, library)
+        stats = Stats(File(filesDir, "stats.json"))
         innertube = Innertube(http)
         applyLanguage()
         Streams.init(http)

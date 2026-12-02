@@ -2,6 +2,7 @@ package app.nocturne.data
 
 import android.webkit.CookieManager
 import app.nocturne.net.Credentials
+import app.nocturne.net.Identity
 import app.nocturne.net.Innertube
 import app.nocturne.net.Issue
 import kotlinx.coroutines.CoroutineScope
@@ -19,6 +20,12 @@ data class AccountState(
     val signedIn: Boolean = false,
     val busy: Boolean = false,
     val problem: Issue.Kind? = null,
+    /** The libraries to choose from, while the user is being asked which one to sync with. */
+    val choices: List<Identity>? = null,
+    /** True while the list of libraries is being fetched because the user asked for it. */
+    val asking: Boolean = false,
+    /** Set when the user asked to switch but this sign-in has only the one library. */
+    val onlyOne: Boolean = false,
 )
 
 /**
@@ -36,6 +43,7 @@ class Account(
     private var schedule: Job? = null
     private var work: Job? = null
     private var again = false
+    private var runs = 0
 
     val signedIn: Boolean get() = _state.value.signedIn && api.credentials != null
 
@@ -48,6 +56,8 @@ class Account(
             return
         }
         api.credentials = credentials
+        api.page = prefs.accountPage.ifEmpty { null }
+        api.authUser = prefs.accountUser
         _state.update { it.copy(signedIn = true) }
         startSchedule()
         sync()
@@ -57,18 +67,85 @@ class Account(
     fun adopt(cookie: String?): Boolean {
         val credentials = parse(cookie ?: "") ?: return false
         api.credentials = credentials
-        settings.update { it.copy(signedIn = true, cookie = credentials.cookie) }
+        api.page = null
+        api.authUser = 0
+        settings.update { it.copy(signedIn = true, cookie = credentials.cookie, accountPage = "", accountUser = 0, accountName = "") }
         _state.value = AccountState(signedIn = true)
         startSchedule()
-        sync()
+        // One address can hold several libraries. With more than one, nothing is pulled until the
+        // user has said which, so the wrong one's likes never land in the favourites.
+        scope.launch {
+            val found = runCatching { withContext(Dispatchers.IO) { api.identities() } }.getOrDefault(emptyList())
+            if (!_state.value.signedIn) return@launch
+            if (found.size > 1) _state.update { it.copy(choices = found) } else {
+                found.singleOrNull()?.let { one -> settings.update { it.copy(accountName = one.name) } }
+                sync()
+            }
+        }
         return true
     }
+
+    /** Fetches the libraries of this sign-in so the user can switch to another one. */
+    fun askIdentities() {
+        if (!signedIn || _state.value.asking) return
+        _state.update { it.copy(asking = true, onlyOne = false, problem = null) }
+        scope.launch {
+            val found = try {
+                withContext(Dispatchers.IO) { api.identities() }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(asking = false, problem = (e as? Issue)?.kind ?: Issue.Kind.Browse) }
+                return@launch
+            }
+            if (found.size > 1) _state.update { it.copy(asking = false, choices = found) }
+            else _state.update { it.copy(asking = false, onlyOne = true) }
+        }
+    }
+
+    /** The library requests are made as right now, matched against [AccountState.choices]. */
+    fun isCurrent(identity: Identity): Boolean = identity.page == api.page && identity.user == api.authUser
+
+    /** Syncs with [identity] from now on. Null closes the question and keeps what was in use. */
+    fun choose(identity: Identity?) {
+        val first = settings.value.accountName.isEmpty() && library.data.accountSync == null
+        _state.update { it.copy(choices = null) }
+        if (!signedIn) return
+        if (identity == null || (isCurrent(identity) && !first)) {
+            // Declining the very first question still has to start the sync, with the default library.
+            if (first) sync()
+            return
+        }
+        val changed = !isCurrent(identity)
+        work?.cancel()
+        api.page = identity.page
+        api.authUser = identity.user
+        settings.update { it.copy(accountPage = identity.page.orEmpty(), accountUser = identity.user, accountName = identity.name) }
+        created.clear()
+        removed.clear()
+        // The other library's playlists are not this one's: they go until the pull brings the right ones.
+        if (changed) library.change { d ->
+            val gone = d.accountLists.orEmpty().map { it.id }.toSet()
+            d.copy(accountLists = null, accountSync = null, recentLists = d.recentLists.filter { it.kind != "account" || it.id !in gone })
+        }
+        runs++
+        _state.update { it.copy(busy = false, problem = null) }
+        again = false
+        sync()
+    }
+
+    fun clearOnlyOne() = _state.update { it.copy(onlyOne = false) }
+
+    /** Shows the question with [choices] as they are, for pictures of the screen. */
+    fun preview(choices: List<Identity>?) = _state.update { it.copy(choices = choices) }
 
     fun signOut() {
         schedule?.cancel()
         work?.cancel()
         api.credentials = null
-        settings.update { it.copy(signedIn = false, cookie = "") }
+        api.page = null
+        api.authUser = 0
+        settings.update { it.copy(signedIn = false, cookie = "", accountPage = "", accountUser = 0, accountName = "") }
         runCatching {
             CookieManager.getInstance().removeAllCookies(null)
             CookieManager.getInstance().flush()
@@ -94,6 +171,7 @@ class Account(
             return
         }
         _state.update { it.copy(busy = true, problem = null) }
+        val run = ++runs
         work = scope.launch {
             try {
                 val fetched = withContext(Dispatchers.IO) { api.accountLists() }
@@ -115,10 +193,13 @@ class Account(
             } catch (e: Exception) {
                 _state.update { it.copy(problem = Issue.Kind.Browse) }
             } finally {
-                _state.update { it.copy(busy = false) }
-                if (again) {
-                    again = false
-                    sync()
+                // A pull that was called off for another library must not mark the new one as finished.
+                if (run == runs) {
+                    _state.update { it.copy(busy = false) }
+                    if (again) {
+                        again = false
+                        sync()
+                    }
                 }
             }
         }
@@ -197,7 +278,12 @@ class Account(
         val songs = tracks.filter { it.video != null }.distinctBy { it.id }
         scope.launch {
             val id = try {
-                withContext(Dispatchers.IO) { api.createAccountList(name, songs.map { it.id }) }
+                withContext(Dispatchers.IO) {
+                    // Long lists are made with their first hundred songs and filled up afterwards.
+                    val made = api.createAccountList(name, songs.take(100).map { it.id })
+                    if (songs.size > 100) runCatching { api.addAllToAccountList(made, songs.drop(100).map { it.id }) }
+                    made
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
