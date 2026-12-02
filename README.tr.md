@@ -1,27 +1,28 @@
-<h1 align="center">Void Mobile</h1>
+<p align="right"><a href="README.md">English</a></p>
 
-<p align="center">YouTube Music listelerini yola çıkmadan indir. Metroda çevrimdışı dinle, arabada Android Auto ile kaldığın yerden devam et.</p>
+<h1><img src="docs/readme/cover.jpg" width="100%" alt="Void Mobile — Android"></h1>
 
-<p align="center"><strong><a href="https://github.com/mephistoggz/void-mobile/releases/latest/download/Void.apk">Android için indir (APK)</a></strong> &nbsp;·&nbsp; Android 8.0+</p>
+YouTube Music listelerini Android telefonuna indir, çevrimdışı dinle. Arabaya geçtiğinde Android Auto ile kaldığın yerden devam et.
 
-<p align="center"><a href="https://github.com/mephistoggz/void-mobile/releases">Sürüm notları</a> · <a href="https://github.com/mephistoggz/void-music">Mac uygulaması</a> · <a href="https://mephistoggz.github.io/void-music/tr/">Web sitesi</a> · <a href="README.md">English</a></p>
-
-<p align="center">
-  <a href="screenshots/home.png"><img src="screenshots/home.png" width="154" alt="Ana ekran"></a>
-  <a href="screenshots/player.png"><img src="screenshots/player.png" width="154" alt="Oynatıcı"></a>
-  <a href="screenshots/library.png"><img src="screenshots/library.png" width="154" alt="Arşiv"></a>
-  <br><sub>Ana ekran, oynatıcı ve arşiv. Tam boy görmek için bir görsele dokun.</sub>
-</p>
+**[Android için Void’i indir](https://github.com/mephistoggz/void-mobile/releases/latest/download/Void.apk)**
 
 ## İlk kullanım
 
-1. Android 8.0 veya üzeri telefonuna [Void.apk](https://github.com/mephistoggz/void-mobile/releases/latest/download/Void.apk) dosyasını indir.
-2. APK’yı aç. Android sorarsa tarayıcına veya dosya yöneticine uygulama yükleme izni ver.
+1. İndirdiğin APK’yı Android 8.0 veya üzeri telefonunda aç.
+2. Android sorarsa tarayıcına veya dosya yöneticine uygulama yükleme izni ver.
 3. Void’i aç, temayı seç ve bir şarkı ara. Listelerini ve beğenilerini eşitlemek istediğinde YouTube Music hesabına giriş yap.
+
+[Son sürümde neler değişti?](https://github.com/mephistoggz/void-mobile/releases/latest)
 
 ## Bir listeyi çevrimdışı dinle
 
 Çalma listesini açıp **Tümünü indir** düğmesine dokun. İndirme tamamlandığında **Arşiv → İndirilenler** bölümünden listeye kaydettiğin parçaları dinleyebilirsin. Tek şarkı için oynatıcıdaki **İndir** düğmesini kullan.
+
+<p align="center">
+  <a href="screenshots/home.png"><img src="screenshots/home.png" width="180" alt="Ana ekran"></a>
+  <a href="screenshots/playlist.png"><img src="screenshots/playlist.png" width="180" alt="Çalma listesi"></a>
+  <a href="screenshots/library.png"><img src="screenshots/library.png" width="180" alt="Arşiv"></a>
+</p>
 
 ## Android’de dinleme
 
@@ -36,22 +37,23 @@
 - **Uyku zamanlayıcısı kur.** 15–90 dakika arasından bir süre seç veya şarkının sonunda durdur. Ses, durmadan önce yavaşça kısılır.
 - **Sözleri takip et.** LRCLIB’den gelen sözler müzikle birlikte ilerler. Siyah-beyaz temayı kullan veya renkleri albüm kapağına uyarla. Arayüz Türkçe ve İngilizceyi destekler.
 
-## Uygulamadan görüntüler
+![Ekolayzer eğrisi, ses ayarları ve uyku zamanlayıcısı](docs/readme/audio.jpg)
 
-Liste kapakları ve temalar
+<details>
+<summary>Ses ayarı ekranlarını tam boy aç</summary>
+
+- [Beş bantlı ekolayzer](screenshots/equalizer.png)
+- [Ses ayarları](screenshots/sound.png)
+- [Uyku zamanlayıcısı](screenshots/sleep.png)
+
+</details>
+
+### Oynatıcı, temalar ve kapak düzenleyici
 
 <p align="center">
-  <a href="screenshots/playlist.png"><img src="screenshots/playlist.png" width="154" alt="Çalma listesi"></a>
-  <a href="screenshots/themes.png"><img src="screenshots/themes.png" width="154" alt="Temalar"></a>
-  <a href="screenshots/crop.png"><img src="screenshots/crop.png" width="154" alt="Kapak düzenleyici"></a>
-</p>
-
-Ekolayzer, ses ayarları ve uyku zamanlayıcısı
-
-<p align="center">
-  <a href="screenshots/equalizer.png"><img src="screenshots/equalizer.png" width="154" alt="Ekolayzer"></a>
-  <a href="screenshots/sound.png"><img src="screenshots/sound.png" width="154" alt="Ses ayarları"></a>
-  <a href="screenshots/sleep.png"><img src="screenshots/sleep.png" width="154" alt="Uyku zamanlayıcısı"></a>
+  <a href="screenshots/player.png"><img src="screenshots/player.png" width="180" alt="Oynatıcı"></a>
+  <a href="screenshots/themes.png"><img src="screenshots/themes.png" width="180" alt="Tema seçimi"></a>
+  <a href="screenshots/crop.png"><img src="screenshots/crop.png" width="180" alt="Liste kapağı düzenleyici"></a>
 </p>
 
 ## Geliştirme
@@ -81,3 +83,8 @@ APK’yı `Void.apk` adıyla yayımla ve uygulama içi güncelleme denetimi içi
 [Kotlin kaynaklarında](app/src/main/java/app/nocturne) Compose arayüzü, Media3 oynatma servisi, ses işleme ve indirme kuyruğu ayrı klasörlerdedir. Çevrimiçi oynatma [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor) kullanır ve YouTube’daki değişikliklerden etkilenebilir.
 
 Void Mobile [GPL-3.0](LICENSE) lisansıyla dağıtılır. Mac uygulamasından uyarlanan bölümler MIT lisansını korur. Atıflar [NOTICE](NOTICE) dosyasındadır.
+
+## Diğer bağlantılar
+
+- [Mac için Void Music](https://github.com/mephistoggz/void-music/blob/main/README.tr.md)
+- [Void proje sitesi](https://mephistoggz.github.io/void-music/tr/)

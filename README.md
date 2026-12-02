@@ -1,27 +1,28 @@
-<h1 align="center">Void Mobile</h1>
+<p align="right"><a href="README.tr.md">Türkçe</a></p>
 
-<p align="center">Your YouTube Music playlists, ready for the train ride offline or the drive home with Android Auto.</p>
+<h1><img src="docs/readme/cover.jpg" width="100%" alt="Void Mobile — Android"></h1>
 
-<p align="center"><strong><a href="https://github.com/mephistoggz/void-mobile/releases/latest/download/Void.apk">Download for Android (APK)</a></strong> &nbsp;·&nbsp; Android 8.0+</p>
+Download YouTube Music playlists for offline listening on Android. Play them on your phone or pick up where you left off with Android Auto.
 
-<p align="center"><a href="https://github.com/mephistoggz/void-mobile/releases">Release notes</a> · <a href="https://github.com/mephistoggz/void-music">Mac app</a> · <a href="https://mephistoggz.github.io/void-music/">Website</a> · <a href="README.tr.md">Türkçe</a></p>
-
-<p align="center">
-  <a href="screenshots/home.png"><img src="screenshots/home.png" width="154" alt="Home"></a>
-  <a href="screenshots/player.png"><img src="screenshots/player.png" width="154" alt="Now playing"></a>
-  <a href="screenshots/library.png"><img src="screenshots/library.png" width="154" alt="Library"></a>
-  <br><sub>Home, Now playing and Library. Select a screen to see it at full size.</sub>
-</p>
+**[Download Void for Android](https://github.com/mephistoggz/void-mobile/releases/latest/download/Void.apk)**
 
 ## Getting started
 
-1. On a phone running Android 8.0 or later, download [Void.apk](https://github.com/mephistoggz/void-mobile/releases/latest/download/Void.apk).
-2. Open the APK. If Android asks, allow your browser or file manager to install the app.
+1. Open the downloaded APK on a phone running Android 8.0 or later.
+2. If Android asks, allow your browser or file manager to install the app.
 3. Open Void, choose a theme and search for a song. Sign in to YouTube Music when you want to sync playlists and likes.
+
+[What changed in the latest release?](https://github.com/mephistoggz/void-mobile/releases/latest)
 
 ## Save a playlist for the road
 
 Open a playlist and tap **Download all**. When the download finishes, open **Library → Downloads** to play it offline. For a single song, tap **Download** in the player.
+
+<p align="center">
+  <a href="screenshots/home.png"><img src="screenshots/home.png" width="180" alt="Home"></a>
+  <a href="screenshots/playlist.png"><img src="screenshots/playlist.png" width="180" alt="Playlist"></a>
+  <a href="screenshots/library.png"><img src="screenshots/library.png" width="180" alt="Library"></a>
+</p>
 
 ## Listening on Android
 
@@ -36,22 +37,23 @@ Open a playlist and tap **Download all**. When the download finishes, open **Lib
 - **Wind down.** Set the sleep timer for 15–90 minutes or the end of the track. The volume fades before playback stops.
 - **Follow the lyrics.** Read synced lyrics from LRCLIB. Use the monochrome theme or let the colours follow the cover art. The interface supports English and Turkish.
 
-## Inside the app
+![Equalizer curve, sound preferences and sleep timer](docs/readme/audio.jpg)
 
-Playlist covers and themes
+<details>
+<summary>View the full sound settings screens</summary>
+
+- [Five-band equalizer](screenshots/equalizer.png)
+- [Sound settings](screenshots/sound.png)
+- [Sleep timer](screenshots/sleep.png)
+
+</details>
+
+### Player, themes and cover editor
 
 <p align="center">
-  <a href="screenshots/playlist.png"><img src="screenshots/playlist.png" width="154" alt="Playlist"></a>
-  <a href="screenshots/themes.png"><img src="screenshots/themes.png" width="154" alt="Themes"></a>
-  <a href="screenshots/crop.png"><img src="screenshots/crop.png" width="154" alt="Cover editor"></a>
-</p>
-
-Equalizer, sound settings and sleep timer
-
-<p align="center">
-  <a href="screenshots/equalizer.png"><img src="screenshots/equalizer.png" width="154" alt="Equalizer"></a>
-  <a href="screenshots/sound.png"><img src="screenshots/sound.png" width="154" alt="Sound settings"></a>
-  <a href="screenshots/sleep.png"><img src="screenshots/sleep.png" width="154" alt="Sleep timer"></a>
+  <a href="screenshots/player.png"><img src="screenshots/player.png" width="180" alt="Now playing"></a>
+  <a href="screenshots/themes.png"><img src="screenshots/themes.png" width="180" alt="Theme selection"></a>
+  <a href="screenshots/crop.png"><img src="screenshots/crop.png" width="180" alt="Playlist cover editor"></a>
 </p>
 
 ## Development
@@ -81,3 +83,8 @@ Publish the APK as `Void.apk` and update [version.json](version.json) for the in
 The [Kotlin sources](app/src/main/java/app/nocturne) group the Compose interface, Media3 playback service, audio processors and download queue by feature. Streaming uses [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor) and can be affected by changes at YouTube.
 
 Void Mobile is distributed under [GPL-3.0](LICENSE). Portions adapted from the Mac app retain their MIT licence. See [NOTICE](NOTICE) for attribution.
+
+## More from Void
+
+- [Void Music for Mac](https://github.com/mephistoggz/void-music#readme)
+- [Void project website](https://mephistoggz.github.io/void-music/)
