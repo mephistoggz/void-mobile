@@ -6,6 +6,24 @@ with the Swift code, but the data model, the YouTube Music parsing and the featu
 
 [Download the Android APK](https://github.com/mephistoggz/void-mobile/releases/latest/download/Void.apk) · [macOS app](https://github.com/mephistoggz/void-music)
 
+[Türkçe](README.tr.md)
+
+## Screenshots
+
+<p align="center">
+  <img src="screenshots/home.png" width="19%" alt="Void for Android: home screen with the adaptive theme">
+  <img src="screenshots/player.png" width="19%" alt="Void for Android: now playing">
+  <img src="screenshots/playlist.png" width="19%" alt="Void for Android: a playlist">
+  <img src="screenshots/library.png" width="19%" alt="Void for Android: library">
+  <img src="screenshots/themes.png" width="19%" alt="Void for Android: choosing a theme on first launch">
+</p>
+<p align="center">
+  <img src="screenshots/equalizer.png" width="19%" alt="Void for Android: equalizer">
+  <img src="screenshots/sound.png" width="19%" alt="Void for Android: sound settings">
+  <img src="screenshots/sleep.png" width="19%" alt="Void for Android: sleep timer">
+  <img src="screenshots/crop.png" width="19%" alt="Void for Android: cropping a playlist cover">
+</p>
+
 ## What it does
 
 - Search without an API key (songs, playlists, artists, albums), Explore and Charts.
@@ -56,9 +74,3 @@ Keep the same key for every release, or Android will refuse to install an update
 
 GPL-3.0 (see `LICENSE`), because it links NewPipeExtractor. Parts ported from the macOS app are
 MIT, © Burak Sarıkaya (see `NOTICE`).
-
-## Screenshots
-
-<img src="screenshots/home.png" width="160" alt="Home">
-<img src="screenshots/player.png" width="160" alt="Player">
-<img src="screenshots/library.png" width="160" alt="Library">
