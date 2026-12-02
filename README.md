@@ -1,76 +1,66 @@
-# Void for Android
+<h1 align="center">Void Mobile</h1>
 
-A native Android version of [Void](https://github.com/mephistoggz/void-music) (formerly Nocturne),
-the macOS music player by Burak Sarıkaya. Written in Kotlin with Jetpack Compose; nothing is shared
-with the Swift code, but the data model, the YouTube Music parsing and the feature set follow it.
+<p align="center">A native Android music player. Save playlists for offline listening, tune the sound and take your library on the road with Android Auto.</p>
 
-[Download the Android APK](https://github.com/mephistoggz/void-mobile/releases/latest/download/Void.apk) · [macOS app](https://github.com/mephistoggz/void-music)
+<p align="center"><strong>Android 8.0+ · Kotlin · Jetpack Compose</strong></p>
 
-[Türkçe](README.tr.md)
-
-## Screenshots
+<p align="center"><a href="https://github.com/mephistoggz/void-mobile/releases/latest/download/Void.apk">Download for Android (APK)</a> · <a href="https://github.com/mephistoggz/void-mobile/releases">Release notes</a> · <a href="https://github.com/mephistoggz/void-music">Mac app</a> · <a href="https://mephistoggz.github.io/void-music/">Website</a> · <a href="README.tr.md">Türkçe</a></p>
 
 <p align="center">
-  <img src="screenshots/home.png" width="19%" alt="Void for Android: home screen with the adaptive theme">
-  <img src="screenshots/player.png" width="19%" alt="Void for Android: now playing">
-  <img src="screenshots/playlist.png" width="19%" alt="Void for Android: a playlist">
-  <img src="screenshots/library.png" width="19%" alt="Void for Android: library">
-  <img src="screenshots/themes.png" width="19%" alt="Void for Android: choosing a theme on first launch">
+  <a href="screenshots/home.png"><img src="screenshots/home.png" width="23%" alt="Home"></a>
+  <a href="screenshots/player.png"><img src="screenshots/player.png" width="23%" alt="Now playing"></a>
+  <a href="screenshots/library.png"><img src="screenshots/library.png" width="23%" alt="Library"></a>
 </p>
+
+## Getting started
+
+1. On a phone running Android 8.0 or later, download [Void.apk](https://github.com/mephistoggz/void-mobile/releases/latest/download/Void.apk).
+2. Open the APK. If Android asks, allow your browser or file manager to install the app.
+3. Open Void, choose a theme and search for a song. Sign in to YouTube Music when you want to sync playlists and likes.
+
+## Listening on Android
+
+- **Explore the catalogue.** Find tracks, artists, albums and playlists. Browse new releases in Explore and regional rankings in Charts.
+- **Listen offline.** Download individual tracks or entire playlists. Your library also holds audio from your phone, favourites and listening history.
+- **Manage playlists.** Drag to reorder playlists and tracks. Pick and crop your own cover. Signing in syncs likes and playlists. Deleting an account playlist also deletes it on YouTube Music after confirmation.
+- **Shape the sound.** Use a five-band equalizer with presets, normalize volume across tracks or blend songs with up to 12 seconds of crossfade.
+- **Control playback anywhere.** Use the lock screen, notification, home-screen widget or headset. Android Auto lets you browse, search and resume playback from the car.
+- **Wind down.** Set the sleep timer for 15–90 minutes or the end of the track. The volume fades before playback stops.
+- **Follow the lyrics.** Read synced lyrics from LRCLIB. Use the monochrome theme or let the colours follow the cover art. The interface supports English and Turkish.
+
+## Inside the app
+
 <p align="center">
-  <img src="screenshots/equalizer.png" width="19%" alt="Void for Android: equalizer">
-  <img src="screenshots/sound.png" width="19%" alt="Void for Android: sound settings">
-  <img src="screenshots/sleep.png" width="19%" alt="Void for Android: sleep timer">
-  <img src="screenshots/crop.png" width="19%" alt="Void for Android: cropping a playlist cover">
+  <a href="screenshots/playlist.png"><img src="screenshots/playlist.png" width="23%" alt="Playlist"></a>
+  <a href="screenshots/themes.png"><img src="screenshots/themes.png" width="23%" alt="Themes"></a>
+  <a href="screenshots/crop.png"><img src="screenshots/crop.png" width="23%" alt="Cover editor"></a>
 </p>
 
-## What it does
+<p align="center">
+  <a href="screenshots/equalizer.png"><img src="screenshots/equalizer.png" width="23%" alt="Equalizer"></a>
+  <a href="screenshots/sound.png"><img src="screenshots/sound.png" width="23%" alt="Sound settings"></a>
+  <a href="screenshots/sleep.png"><img src="screenshots/sleep.png" width="23%" alt="Sleep timer"></a>
+</p>
 
-- Search without an API key (songs, playlists, artists, albums), Explore and Charts.
-- Plays the audio of YouTube tracks directly, in the background and with the screen off, with
-  notification, lock-screen and headset controls.
-- Downloads songs and whole playlists for offline listening.
-- Local library: playlists, favourites, history, audio files from the phone.
-- Optional YouTube Music sign-in: your playlists and liked songs sync both ways.
-- Synced lyrics from LRCLIB, light and dark, Turkish and English.
-- Two themes: Normal (black and white, like the icon) and Adaptive, which slowly takes its colours from the cover of the song that is playing.
-- Playlists from the phone and from the account in one list that can be dragged into any order; songs inside a playlist can be dragged too.
-- A picture of your own as a playlist's cover (kept on the phone).
-- When signed in, a playlist made in the app is made on YouTube Music too, and deleting one removes it there after a warning.
-- Sleep timer (15 to 90 minutes or the end of the song) that fades the music out before it stops.
-- Five-band equalizer with presets, volume normalization and a crossfade of up to 12 seconds between songs.
-- A home-screen widget, a favourite button in the notification and on the lock screen, Android Auto (browse, search, resume) and Bluetooth or headset buttons.
-- A square crop with drag and pinch when you pick a playlist cover.
-- Checks `version.json` in this repository for a newer release and offers the download.
+## Building and testing
 
-It is distributed as an APK only. Taking audio straight from YouTube is against YouTube's terms,
-so it cannot go on Google Play, and it can stop working when YouTube changes something; updating
-NewPipeExtractor in `app/build.gradle.kts` is the usual fix.
+Use JDK 21 and Android SDK Platform 35 with Build Tools 35. Set the SDK path with `sdk.dir` in `local.properties`.
 
-## Building
+```sh
+git clone https://github.com/mephistoggz/void-mobile.git
+cd void-mobile
+./gradlew :app:testDebugUnitTest
+./gradlew :app:assembleRelease
+```
 
-Needs JDK 21 and the Android SDK (platform 35, build-tools 35). Point `local.properties` at the
-SDK with `sdk.dir=...`, then:
+The APK is written to `app/build/outputs/apk/release/app-release.apk`. Add `-Plive` to the test command to exercise network services. To generate screenshots, add `-Pshots --tests '*ScreensTest*'`.
 
-    ./gradlew :app:assembleRelease          # app/build/outputs/apk/release/app-release.apk
-    ./gradlew :app:testDebugUnitTest        # parser, download, audio and service tests
-    ./gradlew :app:testDebugUnitTest -Plive # also calls the real services
-    ./gradlew :app:testDebugUnitTest -Pshots --tests '*ScreensTest*'   # screenshots in app/build/shots
+For signed releases, put the keystore in `signing/` and configure `storeFile`, `storePassword`, `keyAlias` and `keyPassword` in `signing/signing.properties`. The build falls back to a debug key when that file is absent. Updates must use the same signing key as the installed APK.
 
-A release build is signed with the key described in `signing/signing.properties` when that file
-exists (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`); otherwise it gets the debug key.
-Keep the same key for every release, or Android will refuse to install an update over the old one.
+Publish the APK as `Void.apk` and update [version.json](version.json) for the in-app update check. To reach users of 1.2.0, also update the [original update manifest](https://github.com/mephistoggz/void-music/blob/main/android/version.json).
 
-## Layout
+## Source and licence
 
-- `data/`: models, the library (one JSON file written atomically), settings, account sync, local audio.
-- `net/`: YouTube Music client and parsers, stream addresses (NewPipeExtractor), lyrics, links, the update check.
-- `audio/`: the equalizer, the volume leveller and the crossfade, as Media3 audio processors.
-- `playback/`: the Media3 library service (also the Android Auto catalogue), the sleep timer, the widget and the UI's connection to it.
-- `download/`: the download queue and its foreground service.
-- `ui/`: Compose screens, themes and strings.
+The [Kotlin sources](app/src/main/java/app/nocturne) group the Compose interface, Media3 playback service, audio processors and download queue by feature. Streaming uses [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor) and can be affected by changes at YouTube.
 
-## Licence
-
-GPL-3.0 (see `LICENSE`), because it links NewPipeExtractor. Parts ported from the macOS app are
-MIT, © Burak Sarıkaya (see `NOTICE`).
+Void Mobile is distributed under [GPL-3.0](LICENSE). Portions adapted from the Mac app retain their MIT licence. See [NOTICE](NOTICE) for attribution.
