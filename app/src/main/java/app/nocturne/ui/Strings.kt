@@ -314,6 +314,18 @@ class Strings(val turkish: Boolean) {
         "This Google sign-in has more than one YouTube Music account. Pick the one whose playlists and likes Void should sync with.",
         "Bu Google oturumuna bağlı birden fazla YouTube Music hesabı var. Void'ın çalma listelerini ve beğenilerini eşitleyeceği hesabı seç."
     )
+    val accounts get() = t("Accounts", "Hesaplar")
+    val accountsNote get() = t(
+        "Void syncs playlists and likes with the account you pick. You can change it later in Settings.",
+        "Void, seçtiğin hesabın çalma listeleri ve beğenileriyle eşitlenir. Sonradan Ayarlar'dan değiştirebilirsin."
+    )
+    val accountsLoading get() = t("Getting your accounts…", "Hesapların getiriliyor…")
+    val accountsFailed get() = t(
+        "YouTube did not hand over the list of accounts on this sign-in.",
+        "YouTube bu oturumdaki hesapların listesini vermedi."
+    )
+    val accountsContinue get() = t("Continue with the default account", "Varsayılan hesapla devam et")
+    val accountsDetail get() = t("Copy details", "Ayrıntıyı kopyala")
     val switchAccount get() = t("Switch account", "Hesap değiştir")
     val onlyOneAccount get() = t(
         "This sign-in has only this one YouTube Music account.", "Bu oturuma bağlı yalnızca bu YouTube Music hesabı var."
@@ -325,6 +337,34 @@ class Strings(val turkish: Boolean) {
 
     // Bringing lists in from elsewhere
     val importTitle get() = t("Import from Spotify", "Spotify'dan aktar")
+    val spotifySignIn get() = t("Sign in with Spotify", "Spotify ile giriş yap")
+    val spotifyMine get() = t("My Spotify playlists", "Spotify listelerim")
+    val spotifySignInNote get() = t(
+        "Sign in on Spotify's own page and pick from your playlists, private and long ones included. Void never sees your password.",
+        "Spotify'ın kendi sayfasında giriş yap, gizli ve uzun olanlar dahil kendi listelerinden seç. Void şifreni görmez."
+    )
+    val spotifyOther get() = t("Without signing in", "Giriş yapmadan")
+    val spotifyLists get() = t("Your Spotify playlists", "Spotify listelerin")
+    val spotifyPick get() = t("Tap a playlist to bring it over.", "Aktarmak istediğin listeye dokun.")
+    val spotifyReading get() = t("Getting your playlists…", "Listelerin getiriliyor…")
+    fun spotifySongs(got: Int, total: Int) = when {
+        total > 0 -> if (turkish) "$got / $total şarkı okundu" else "$got of $total songs read"
+        got > 0 -> if (turkish) "$got şarkı okundu" else "$got songs read"
+        else -> t("Opening the playlist…", "Liste açılıyor…")
+    }
+    val spotifyFailed get() = t(
+        "The playlists could not be read from the Spotify page. Spotify may have changed it, or it is waiting for you to answer something.",
+        "Listeler Spotify sayfasından okunamadı. Spotify sayfayı değiştirmiş olabilir ya da sayfa senden bir yanıt bekliyor."
+    )
+    val spotifyShowPage get() = t("Show the page", "Sayfayı göster")
+    val spotifyHidePage get() = t("Hide the page", "Sayfayı gizle")
+    val spotifySignOut get() = t("Sign out of Spotify", "Spotify'dan çık")
+    val spotifyUnofficial get() = t(
+        "This reads Spotify's web player, which Spotify does not offer for this purpose; it can stop working when they change it.",
+        "Bu yol Spotify'ın web oynatıcısını okur; Spotify bunu bu amaçla sunmuyor, sayfayı değiştirirse çalışmayabilir."
+    )
+    val likedSongs get() = t("Liked Songs", "Beğenilen Şarkılar")
+    val refresh get() = t("Refresh", "Yenile")
     val importShort get() = t("Bring a playlist over", "Çalma listesi getir")
     val importNote get() = t(
         "Paste the link of a Spotify playlist or album. In Spotify: Share, then Copy link. The list has to be public.",
@@ -373,6 +413,25 @@ class Strings(val turkish: Boolean) {
         app.nocturne.data.Span.All -> if (turkish) "Void'daki tüm zamanların" else "All your time in Void"
     }
     val recapIntro get() = t("Here is what you listened to.", "Neler dinlediğine bir bakalım.")
+    /** Capitals the way the language writes them: i becomes İ in Turkish. */
+    fun upper(text: String) = text.uppercase(if (turkish) java.util.Locale("tr") else java.util.Locale.ROOT)
+    /** The title of the summary in two parts: the big word and what goes under it. */
+    fun recapParts(span: app.nocturne.data.Span, year: Int, month: Int): Pair<String, String> = when (span) {
+        app.nocturne.data.Span.Month -> monthName(month) to t("in review", "özetin")
+        app.nocturne.data.Span.Year -> "$year" to t("in review", "özetin")
+        app.nocturne.data.Span.All -> t("All time", "Tüm zamanlar") to t("in Void", "Void'da")
+    }
+    fun firstSong(span: app.nocturne.data.Span) = when (span) {
+        app.nocturne.data.Span.Month -> t("You started the month with", "Aya bununla başladın")
+        app.nocturne.data.Span.Year -> t("You opened the year with", "Yılı bununla açtın")
+        app.nocturne.data.Span.All -> t("Your first song in Void", "Void'daki ilk şarkın")
+    }
+    fun dayOf(day: Int, month: Int) = if (turkish) "$day ${monthName(month)}" else "${monthName(month)} $day"
+    val journey get() = t("The road of your number one", "Bir numaranın yolculuğu")
+    fun journeyPeakMonth(month: Int) = if (turkish) "En çok ${monthName(month)} ayında dinledin" else "It peaked in ${monthName(month)}"
+    fun journeyPeakDay(day: Int, month: Int) = if (turkish) "En çok ${dayOf(day, month)} günü dinledin" else "It peaked on ${dayOf(day, month)}"
+    val soundOn get() = t("Sound on", "Sesi aç")
+    val soundOff get() = t("Sound off", "Sesi kapat")
     val tapToContinue get() = t("Tap to go on, hold to pause", "İlerlemek için dokun, durdurmak için basılı tut")
     val youListened get() = t("You listened for", "Toplam")
     val minutesWord get() = t("minutes", "dakika")
@@ -429,9 +488,42 @@ class Strings(val turkish: Boolean) {
     // Smart transitions
     val smartMix get() = t("Smart mix", "Akıllı geçiş")
     val smartMixNote get() = t(
-        "Listens to both songs and mixes them like a DJ would: matches the tempo and lines up the beats when they are close, swaps the basses, skips the silence, and uses the lyrics to keep two voices from singing over each other. The slider sets the longest a mix may take.",
-        "İki şarkıyı da dinler ve bir DJ gibi bağlar: tempolar yakınsa eşitleyip vuruşları hizalar, basları değiş tokuş eder, aradaki sessizliği atar ve şarkı sözlerine bakarak iki vokalin üst üste binmesini önler. Kaydırıcı bir geçişin en fazla ne kadar süreceğini belirler."
+        "Mixes one song into the next the way a DJ would. It skips the silence and the fade at a song's end. When the tempos are close it eases the old song to the new tempo, lays the beats on top of each other, swaps the basses on a beat and sweeps the old song out; when they are not, the old song thins out and leaves on an echo. Skipping to another song gets a short way out instead of a cut. The slider sets the longest two songs may play together.",
+        "Bir şarkıyı sonrakine bir DJ gibi bağlar. Şarkı sonundaki sessizliği ve sönmeyi atlar. Tempolar yakınsa eski şarkıyı yeni tempoya kaydırır, vuruşları üst üste bindirir, basları vuruşta değiştirir ve eski şarkıyı filtreyle süpürür; tempolar uymuyorsa eski şarkı incelip yankıyla çıkar. Başka şarkıya geçtiğinde de eskisi kesilmez, kısa bir kapanışla gider. Kaydırıcı iki şarkının en fazla ne kadar birlikte çalacağını belirler."
     )
+    fun mixStyle(style: app.nocturne.audio.MixStyle) = when (style) {
+        app.nocturne.audio.MixStyle.Beat -> t("Beats matched", "Ritim eşlendi")
+        app.nocturne.audio.MixStyle.Blend -> t("Beat carried over", "Ritim alttan sürüyor")
+        app.nocturne.audio.MixStyle.Filter -> t("Filter and echo", "Filtre ve yankı")
+        app.nocturne.audio.MixStyle.Smooth -> t("Smooth blend", "Yumuşak geçiş")
+        app.nocturne.audio.MixStyle.Quick -> t("Short blend", "Kısa geçiş")
+    }
+    /** "125 → 122 BPM", or nothing when a tempo is not known. */
+    fun mixTempo(from: Double, to: Double) =
+        if (from > 0 && to > 0) "%.0f → %.0f BPM".format(java.util.Locale.US, from, to) else ""
+    val recentMixes get() = t("Recent transitions", "Son geçişler")
+    val recentMixesNone get() = t(
+        "None yet. They are listed here as one song runs into the next with smart mix on.",
+        "Henüz yok. Akıllı geçiş açıkken bir şarkı sonrakine bağlandıkça burada listelenir."
+    )
+    fun mixCount(n: Int) = if (n == 0) t("None yet", "Henüz yok") else t("$n listed", "$n geçiş")
+    /** One transition in words, for the list and for copying. */
+    fun mixLine(style: app.nocturne.audio.MixStyle, from: Double, to: Double, speed: Double, overlap: Double, cut: Double, silence: Double): String {
+        fun one(v: Double) = "%.1f".format(java.util.Locale.US, v).let { if (turkish) it.replace('.', ',') else it }
+        val parts = ArrayList<String>()
+        parts += mixStyle(style)
+        mixTempo(from, to).let { if (it.isNotEmpty()) parts += it }
+        if (speed != 1.0) {
+            val change = one(kotlin.math.abs(speed - 1) * 100)
+            parts += if (speed > 1) t("sped up $change%", "%$change hızlandı") else t("slowed $change%", "%$change yavaşladı")
+        }
+        parts += t("${one(overlap)} s together", "${one(overlap)} sn birlikte")
+        if (cut >= 0.5) parts += t("${one(cut)} s of the ending left out", "sondan ${one(cut)} sn atıldı")
+        if (silence >= 0.5) parts += t("${one(silence)} s of silence skipped", "${one(silence)} sn sessizlik atlandı")
+        return parts.joinToString(" · ")
+    }
+    val copy get() = t("Copy", "Kopyala")
+    val copied get() = t("Copied", "Kopyalandı")
 
     companion object {
         private val en = Strings(false)

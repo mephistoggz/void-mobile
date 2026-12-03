@@ -9,6 +9,7 @@ import app.nocturne.data.Track
 import app.nocturne.download.DownloadService
 import app.nocturne.audio.Blend
 import app.nocturne.audio.MixStyle
+import app.nocturne.audio.MixSink
 import app.nocturne.audio.BlendProcessor
 import app.nocturne.audio.Equalizer
 import app.nocturne.audio.Leveler
@@ -19,6 +20,8 @@ import app.nocturne.data.Settings
 import app.nocturne.playback.Catalog
 import app.nocturne.playback.PlaybackService
 import app.nocturne.playback.PlayerWidget
+import app.nocturne.playback.RecapSound
+import app.nocturne.playback.Loudness
 import app.nocturne.ui.Strings
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -304,7 +307,10 @@ class DeviceTest {
         assertTrue("largest step $step", step < 20)
     }
 
-    /** The smart transition through the same real output: nothing is lost, repeated or left hanging. */
+    /**
+     * The smart transition through the same real output: nothing is repeated or left hanging, and the
+     * position the player is told stays with the old song until the new one takes over.
+     */
     @Test
     fun theRealAudioOutputMixesTwoSongsTheSmartWay() {
         val rate = 44100
@@ -322,19 +328,24 @@ class DeviceTest {
             }
             return x
         }
-        val a = song(120.0, 22, 220.0)
-        val b = song(124.0, 16, 330.0)
+        val a = song(120.0, 64, 220.0)
+        val b = song(124.0, 40, 330.0)
         for (worker in listOf<java.util.concurrent.Executor?>(java.util.concurrent.Executor { it.run() }, null)) {
             val heard = java.io.ByteArrayOutputStream()
             val listener = org.robolectric.shadows.ShadowAudioTrack.OnAudioDataWrittenListener { _, data, _ -> heard.write(data) }
             org.robolectric.shadows.ShadowAudioTrack.addAudioDataListener(listener)
             val blend = (if (worker != null) Blend(worker) else Blend()).apply { seconds = 8; smart = true }
-            val sink = androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(app)
-                .setAudioProcessors(arrayOf(ToneProcessor(Equalizer(), Leveler()), BlendProcessor(blend))).build()
+            val mixer = BlendProcessor(blend)
+            val sink = MixSink(
+                androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(app)
+                    .setAudioProcessors(arrayOf(ToneProcessor(Equalizer(), Leveler()), mixer)).build(),
+                mixer,
+            ) { _, _, _ -> }
             val format = androidx.media3.common.Format.Builder()
                 .setSampleMimeType(androidx.media3.common.MimeTypes.AUDIO_RAW)
                 .setPcmEncoding(androidx.media3.common.C.ENCODING_PCM_16BIT).setChannelCount(2).setSampleRate(rate).build()
             var timeUs = 0L
+            val positions = ArrayList<Long>()
             fun feed(samples: ShortArray) {
                 var at = 0
                 while (at < samples.size) {
@@ -346,6 +357,7 @@ class DeviceTest {
                     while (!sink.handleBuffer(buffer, timeUs, 1)) check(++tries < 1000) { "the output never took the sound" }
                     timeUs += 100_000
                     at += n
+                    positions += sink.getCurrentPositionUs(false)
                     // The second run has the study done on its own thread, as on a phone: leave it time.
                     if (worker == null) Thread.sleep(2)
                 }
@@ -355,6 +367,7 @@ class DeviceTest {
             feed(a)
             sink.configure(format, 0, null)
             sink.handleDiscontinuity()
+            positions.clear()
             feed(b)
             sink.playToEndOfStream()
             var tries = 0
@@ -365,13 +378,14 @@ class DeviceTest {
             val samples = java.nio.ByteBuffer.wrap(heard.toByteArray()).order(java.nio.ByteOrder.nativeOrder()).asShortBuffer()
             val all = ShortArray(samples.remaining()).also { samples.get(it) }
             val seconds = all.size / 2.0 / rate
-            // Shorter than the two songs end to end by the stretch they share, and by no more than that allows.
-            assertTrue("$seconds s came out", seconds in 27.5..37.6)
+            // Shorter than the two songs end to end by what they share, and by no more than that allows.
+            assertTrue("$seconds s came out", seconds in 90.0..104.1)
             val d = blend.lastDecision
             if (worker != null) {
                 assertNotNull(d)
                 assertEquals(MixStyle.Beat, d!!.style)
-                val expected = (a.size + b.size) / 2.0 / rate - (d.end - d.start)
+                val eased = d.start - d.from
+                val expected = (a.size + b.size) / 2.0 / rate - (d.end - d.start) - (30.0 - d.end) - (eased - eased / ((1 + d.speed) / 2))
                 assertEquals(expected, seconds, 0.35)
             }
             // The first song opens untouched, and the second one closes untouched.
@@ -385,6 +399,89 @@ class DeviceTest {
                 longest = maxOf(longest, quiet)
             }
             assertTrue("a gap of ${longest * 1000 / rate} ms", longest < rate / 20)
+            // The position never runs backwards (the simulated phone does not move it at all; MixTest follows it through).
+            assertTrue(positions.zipWithNext().all { (x, y) -> y >= x })
         }
+    }
+
+    @Test
+    fun theSummaryPlaysASongFromItsMiddleAndTheNextPageChangesIt() {
+        // Two files of a minute and a half each: a tone that is struck twice a second.
+        fun wav(name: String, hz: Double): File {
+            val rate = 22050
+            val frames = rate * 90
+            val body = java.nio.ByteBuffer.allocate(frames * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            for (i in 0 until frames) {
+                val beat = (i % (rate / 2)) / (rate / 2.0)
+                body.putShort((Math.sin(2 * Math.PI * hz * i / rate) * 14000 * (1 - beat)).toInt().toShort())
+            }
+            val head = java.nio.ByteBuffer.allocate(44).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            head.put("RIFF".toByteArray()).putInt(36 + frames * 2).put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(1)
+                .putInt(rate).putInt(rate * 2).putShort(2).putShort(16).put("data".toByteArray()).putInt(frames * 2)
+            return File(app.cacheDir, name).apply { writeBytes(head.array() + body.array()) }
+        }
+        val looper = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+        fun waitFor(what: String, done: () -> Boolean) {
+            val end = System.currentTimeMillis() + 20_000
+            while (!done()) {
+                check(System.currentTimeMillis() < end) { "timed out waiting for $what" }
+                looper.idleFor(java.time.Duration.ofMillis(20))
+                Thread.sleep(10)
+            }
+        }
+        val first = Track("local:one", "Bir", "Biri", file = Uri.fromFile(wav("recap-one.wav", 110.0)).toString())
+        // The second one's length is known beforehand, as it is for songs of the library.
+        val second = Track("local:two", "İki", "Öteki", duration = 90.0, file = Uri.fromFile(wav("recap-two.wav", 220.0)).toString())
+        val sound = RecapSound(app)
+        val heard = ArrayList<String?>()
+        sound.onSong = { heard += it?.id }
+        try {
+            sound.show(first)
+            waitFor("the first song") { heard.lastOrNull() == "local:one" && sound.position >= 44_000 }
+            assertTrue("opened in the middle, not at the start: ${sound.position}", sound.position in 44_000..60_000)
+            // The sound that went by was measured, so the pictures have something to move to.
+            waitFor("the loudness") {
+                sound.loudness.step(System.nanoTime() + 1_000_000_000L)
+                sound.loudness.all > 0.05f
+            }
+            sound.show(second)
+            waitFor("the second song") { heard.lastOrNull() == "local:two" && sound.position >= 44_000 }
+            assertTrue(sound.position in 44_000..60_000)
+            // The same song on the next page plays on instead of starting over.
+            val before = heard.size
+            sound.show(second)
+            looper.idleFor(java.time.Duration.ofMillis(300))
+            assertEquals(before, heard.size)
+        } finally {
+            sound.release()
+        }
+        assertEquals(45_000L, RecapSound.middle(90_000))
+        assertEquals(15_000L, RecapSound.middle(45_000))
+    }
+
+    @Test
+    fun loudnessFollowsTheSoundAndFallsAwayAfterIt() {
+        val loudness = Loudness()
+        loudness.configure(44100, 1)
+        fun block(level: Int) = java.nio.ShortBuffer.wrap(ShortArray(2048) { (Math.sin(it * 0.02) * level).toInt().toShort() })
+        var now = 0L
+        // A quiet stretch, then a loud one: each is noted for the moment it will be heard.
+        repeat(10) { loudness.hear(block(2000), 2048, now, ahead = 0); now += 46_000_000L }
+        loudness.step(now)
+        val quiet = loudness.all
+        repeat(10) { loudness.hear(block(20000), 2048, now, ahead = 0); now += 46_000_000L }
+        loudness.step(now)
+        val loud = loudness.all
+        assertTrue("loud $loud should stand over quiet $quiet", loud > 0.9f && loud <= 1f && quiet > 0f)
+        assertTrue("a low tone is all low end", loudness.low > 0.5f)
+        // Nothing more arrives: the level sinks instead of hanging.
+        repeat(60) { loudness.step(now) }
+        assertTrue(loudness.all < 0.1f)
+        // What is still ahead is not shown early.
+        loudness.hear(block(20000), 2048, now, ahead = 500_000_000L)
+        loudness.step(now + 100_000_000L)
+        assertTrue(loudness.all < 0.1f)
+        loudness.step(now + 600_000_000L)
+        assertTrue(loudness.all > 0.5f)
     }
 }

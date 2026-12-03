@@ -4,6 +4,7 @@ import android.app.Application
 import app.nocturne.data.Account
 import app.nocturne.data.Covers
 import app.nocturne.data.Library
+import app.nocturne.data.PageAsk
 import app.nocturne.data.Settings
 import app.nocturne.data.Stats
 import app.nocturne.download.Downloads
@@ -61,7 +62,7 @@ class NocturneApp : Application(), ImageLoaderFactory {
         applyLanguage()
         Streams.init(http)
         downloads = Downloads(this, library, streamClient, scope)
-        account = Account(innertube, library, settings, scope)
+        account = Account(innertube, library, settings, scope, page = { PageAsk.accounts(this) })
         player = PlayerConnection(this, scope)
         account.restore()
         // Search and browse answers follow the language chosen in Settings as soon as it changes.

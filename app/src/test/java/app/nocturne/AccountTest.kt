@@ -12,6 +12,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -33,8 +37,20 @@ class AccountTest {
     private val brand = "112233445566778899001"
 
     private fun item(name: String, page: String?) = """{"accountItem":{"accountName":{"simpleText":"$name"},"isSelected":${page == null},
+        "channelHandle":{"simpleText":"@${name.lowercase().filter { it in 'a'..'z' }}"},"accountByline":{"simpleText":"${if (page == null) "301 abone" else "Abone yok"}"},
         "serviceEndpoint":{"selectActiveIdentityEndpoint":{"supportedTokens":[${if (page != null) """{"pageIdToken":{"pageId":"$page"}},""" else ""}
         {"accountSigninToken":{"signinUrl":"/signin?authuser=0${if (page != null) "&pageid=$page" else ""}"}}]}}}}"""
+
+    /** What `assets/accounts.js` leaves behind: each try with how it asked, the status and the body. */
+    private fun tries(vararg all: Triple<String, Int, String>): String = buildJsonObject {
+        putJsonArray("tries") {
+            for ((how, status, body) in all) addJsonObject {
+                put("how", how)
+                put("status", status)
+                put("body", body)
+            }
+        }
+    }.toString()
 
     private fun waitFor(what: String, done: () -> Boolean) {
         val end = System.currentTimeMillis() + 10_000
@@ -53,7 +69,9 @@ class AccountTest {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val path = request.requestUrl!!.encodedPath.substringAfter("/youtubei/v1/")
                 synchronized(seen) { seen += path to request.getHeader("X-Goog-PageId") }
-                return MockResponse().setBody(if (path == "account/accounts_list") """{"contents":[${libraries.joinToString(",")}]}""" else "{}")
+                return MockResponse().setBody(if (path == "account/accounts_list") """{"actions":[{"getMultiPageMenuAction":{"menu":{"multiPageMenuRenderer":{"sections":[{"accountSectionListRenderer":{"contents":[
+                    {"accountItemSectionRenderer":{"contents":[${libraries.joinToString(",")}],
+                    "header":{"googleAccountHeaderRenderer":{"name":{"simpleText":"Meyus"},"email":{"simpleText":"meyus@example.com"}}}}}]}}]}}}}]}""" else "{}")
             }
         }
         server.start()
@@ -75,6 +93,11 @@ class AccountTest {
         assertTrue(account.adopt("SAPISID=abc; OTHER=1"))
         waitFor("the libraries") { account.state.value.choices != null }
         assertEquals(listOf("Meyus", "Void Müzik"), account.state.value.choices!!.map { it.name })
+        // Each row carries what YouTube's own panel shows: the address on top, the @name and the subscriber line.
+        with(account.state.value.choices!![1]) {
+            assertEquals(listOf("Meyus", "meyus@example.com", "@voidmzik", "Abone yok"), listOf(owner, email, handle, note))
+        }
+        assertTrue("the tick is on the one YouTube has selected", account.marked(account.state.value.choices!![0]))
         Thread.sleep(300)
         assertEquals(listOf("account/accounts_list" to null), requests())
         assertTrue(account.isCurrent(account.state.value.choices!![0]))
@@ -132,6 +155,69 @@ class AccountTest {
         waitFor("the pull") { synchronized(seen) { seen.contains("browse") } }
         assertNull(account.state.value.choices)
         assertEquals("Meyus", settings.value.accountName)
+        account.signOut()
+        scope.cancel()
+        server.shutdown()
+    }
+
+    @Test
+    fun theAccountsAreAskedFromInsideThePageWhenTheDirectWayFailsAndAFailureIsShown() {
+        val server = MockWebServer()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.requestUrl!!.encodedPath.substringAfter("/youtubei/v1/")
+                return if (path == "account/accounts_list") MockResponse().setResponseCode(403) else MockResponse().setBody("{}")
+            }
+        }
+        server.start()
+        val api = Innertube(
+            OkHttpClient.Builder().addInterceptor { chain ->
+                val url = chain.request().url.newBuilder().scheme("http").host(server.hostName).port(server.port).build()
+                chain.proceed(chain.request().newBuilder().url(url).build())
+            }.build()
+        )
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        var inside: String? = """{"contents":[${item("Meyus", null)},${item("Void Müzik", brand)}]}"""
+        val account = Account(api, Library(File(app.cacheDir, "account-test-page.json").apply { delete() }), Settings(app), scope, page = { inside })
+
+        // The direct request is refused; the page's own answer is used instead.
+        assertTrue(account.adopt("SAPISID=abc"))
+        assertTrue("the question is open from the moment of sign-in", account.state.value.questioning)
+        waitFor("the libraries") { account.state.value.choices != null }
+        assertEquals(listOf("Meyus", "Void Müzik"), account.state.value.choices!!.map { it.name })
+        account.signOut()
+
+        // The page tried several spellings of the question; the first answer that names anybody is taken.
+        val list = """{"code":"SUCCESS","data":{"actions":[{"getMultiPageMenuAction":{"menu":{"multiPageMenuRenderer":{"sections":[
+            {"accountSectionListRenderer":{"contents":[{"accountItemSectionRenderer":{"contents":[${item("Meyus", null)},${item("Void Müzik", brand)}]}}]}}]}}}}]}}"""
+        inside = tries(
+            Triple("menu entry", 200, """{"responseContext":{},"selectText":{"runs":[{"text":"OK"}]}}"""),
+            Triple("page", 401, "no"),
+            Triple("old address", 200, list),
+        )
+        assertTrue(account.adopt("SAPISID=abc"))
+        waitFor("the libraries, from a later try") { account.state.value.choices != null }
+        assertEquals(listOf("Meyus", "Void Müzik"), account.state.value.choices!!.map { it.name })
+        account.signOut()
+
+        // Neither way works: the panel says so, with how each answer was built and nothing it said.
+        inside = tries(
+            Triple(
+                "menu entry", 200,
+                """{"responseContext":{"serviceTrackingParams":[{"service":"GFEEDBACK","params":[{"key":"logged_in","value":"1"}]}]},"selectText":{"runs":[{"text":"Meyus"}]}}""",
+            ),
+            Triple("old address", 0, "TypeError: Failed to fetch"),
+        )
+        assertTrue(account.adopt("SAPISID=abc"))
+        waitFor("the failure") { account.state.value.askFailed != null }
+        assertEquals(
+            "accounts_list direct Browse 403; page menu entry 200 in=1 {selectText{runs[{text}]}}; page old address 0 TypeError: Failed to fetch",
+            account.state.value.askFailed,
+        )
+        assertTrue("nothing an answer said is in the report", "Meyus" !in account.state.value.askFailed!!)
+        assertTrue(account.state.value.questioning)
+        account.choose(null)
+        assertTrue(!account.state.value.questioning)
         account.signOut()
         scope.cancel()
         server.shutdown()

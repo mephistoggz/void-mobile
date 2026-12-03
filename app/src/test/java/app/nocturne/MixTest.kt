@@ -10,6 +10,7 @@ import app.nocturne.audio.VoiceHint
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.Executor
@@ -147,53 +148,82 @@ class MixTest {
     }
 
     private fun decide(tail: ShortArray, head: ShortArray, max: Double = 8.0, hint: VoiceHint? = null) =
-        Mixing.decide(study(tail), study(head), tail.size / 2.0 / rate, Mixing.LOOK + 0.6, max, hint)
+        Mixing.decide(study(tail), study(head), tail.size / 2.0 / rate, 3.5, max, hint)
+
+    /** Chords held with nothing starting in them: sound without a beat. */
+    private fun pad(seconds: Double, chord: DoubleArray = doubleArrayOf(220.0, 277.18, 329.63)): ShortArray {
+        val frames = (seconds * rate).toInt()
+        return ShortArray(frames * 2) {
+            val t = (it / 2).toDouble() / rate
+            var c = 0.0
+            for (f in chord) c += sin(2 * PI * f * t)
+            (c * 3000 * minOf(1.0, t / 2)).toInt().toShort()
+        }
+    }
+
+    private fun fadeOut(s: ShortArray, lastSeconds: Double): ShortArray {
+        val from = s.size - (lastSeconds * rate).toInt() * 2
+        for (i in from until s.size) s[i] = (s[i] * (1.0 - (i - from).toDouble() / (s.size - from)).let { it * it * it }).toInt().toShort()
+        return s
+    }
 
     @Test fun closeTemposAreBeatMatched() {
-        val d = decide(song(120.0, 14.0), song(126.0, Mixing.LOOK))
+        val d = decide(song(120.0, 30.0), song(126.0, Mixing.LOOK))
         assertEquals(MixStyle.Beat, d.style)
         assertEquals(126.0 / 120.0, d.speed, 0.012)
         assertTrue("overlap ${d.overlap}", d.overlap in 5.0..8.6)
+        // The old song drifts to the new tempo before the two meet, and the basses change hands near the middle.
+        assertTrue("eased from ${d.from}, mixed from ${d.start}", d.start - d.from in 3.0..6.01)
+        assertTrue("swap ${d.swap} of ${d.overlap}", d.swap in d.overlap * 0.3..d.overlap * 0.7)
+        // A song that plays to its last second loses next to nothing of its ending.
+        assertTrue("cut ${d.cut}", d.cut < 0.6)
     }
 
     @Test fun aSongAtHalfTheCountStillMatches() {
-        val d = decide(song(140.0, 14.0), song(70.0, Mixing.LOOK))
+        val d = decide(song(140.0, 30.0), song(70.0, Mixing.LOOK))
         assertEquals(MixStyle.Beat, d.style)
         assertEquals(1.0, d.speed, 0.012)
     }
 
-    @Test fun farApartTemposGetAShortBlend() {
-        val d = decide(song(120.0, 14.0), song(96.0, Mixing.LOOK))
-        assertFalse(d.style == MixStyle.Beat)
+    @Test fun farApartTemposGetAFilteredHandoverWithAnEcho() {
+        val d = decide(song(120.0, 30.0), song(96.0, Mixing.LOOK))
+        assertEquals(MixStyle.Filter, d.style)
         assertEquals(1.0, d.speed, 0.0)
-        assertTrue("overlap ${d.overlap}", d.overlap <= 4.01)
+        assertTrue("overlap ${d.overlap}", d.overlap in 2.0..5.01)
+        // The echoes come three quarters of a beat apart.
+        assertEquals(0.375, d.echo, 0.02)
     }
 
-    @Test fun aFadingSongLetsTheNextOneInOverItsFade() {
-        val s = song(120.0, 14.0)
-        val from = 8 * rate * 2
-        for (i in from until s.size) s[i] = (s[i] * (1.0 - (i - from).toDouble() / (s.size - from)).let { it * it * it }).toInt().toShort()
-        val d = decide(s, song(93.0, Mixing.LOOK), max = 10.0)
+    @Test fun theHandoverIsPlacedBeforeAFade() {
+        val d = decide(fadeOut(song(120.0, 30.0), 8.0), song(126.0, Mixing.LOOK))
+        assertEquals(MixStyle.Beat, d.style)
+        // The overlap is over while the old song is still at strength; its long fade is not played.
+        assertTrue("ends at ${d.end}", d.end < 26.5)
+        assertTrue("cut ${d.cut}", d.cut > 1.5)
+    }
+
+    @Test fun aSongWithoutABeatFadesIntoTheNext() {
+        val d = decide(fadeOut(pad(30.0), 6.0), song(93.0, Mixing.LOOK), max = 10.0)
         assertEquals(MixStyle.Smooth, d.style)
-        assertTrue("overlap ${d.overlap}", d.overlap in 2.5..8.0)
+        assertTrue("overlap ${d.overlap}", d.overlap in 2.5..10.0)
+        assertEquals(0.0, d.cut, 0.01)
     }
 
-    @Test fun theBlendIsKeptOutOfTheSinging() {
-        val tail = song(120.0, 14.0)
-        val head = song(91.0, Mixing.LOOK)
-        // The lyrics say: the old song is free of singing for its last 3 s, the new one sings from the start.
-        val room = decide(tail, head, hint = VoiceHint(3.0, 0.0))
-        assertEquals(3.0, room.overlap, 0.3)
-        assertFalse(room.scoop)
-        // Singing right up to the end and from the first second: no room, so it is short and the voices are thinned.
-        val none = decide(tail, head, hint = VoiceHint(0.0, 0.0))
-        assertTrue(none.scoop)
-        assertEquals(MixStyle.Quick, none.style)
-        assertTrue(none.overlap <= 3.01)
-        // A long intro without singing leaves the full blend alone.
-        val intro = decide(tail, head, hint = VoiceHint(0.0, 20.0))
-        assertFalse(intro.scoop)
-        assertEquals(4.0, intro.overlap, 0.1)
+    @Test fun aBeatCarriesOnUnderAnOpeningWithoutOne() {
+        val d = decide(song(120.0, 30.0), pad(Mixing.LOOK, doubleArrayOf(261.63, 329.63, 392.0)))
+        assertEquals(MixStyle.Blend, d.style)
+        assertEquals(1.0, d.speed, 0.0)
+        assertTrue("overlap ${d.overlap}", d.overlap in 6.0..8.01)
+    }
+
+    @Test fun twoVoicesAtOnceAreThinnedOut() {
+        val tail = song(120.0, 30.0)
+        val head = song(124.0, Mixing.LOOK)
+        // The lyrics say both sing through the overlap: the one in the background is thinned.
+        assertTrue(decide(tail, head, hint = VoiceHint(0.0, 0.0)).scoop)
+        // A long opening without singing, or an ending without it, leaves the sound alone.
+        assertFalse(decide(tail, head, hint = VoiceHint(0.0, 20.0)).scoop)
+        assertFalse(decide(tail, head, hint = VoiceHint(20.0, 0.0)).scoop)
     }
 
     // ---- the whole thing ----
@@ -243,8 +273,8 @@ class MixTest {
     @Test fun twoSongsAreMixedOnTheBeat() {
         val blend = Blend(now).apply { configure(rate, 2); seconds = 8; smart = true }
         val sink = Sink()
-        val a = song(120.0, 40.0, tick = 2000.0)
-        val b = song(126.0, 30.0, tick = 3200.0, firstBeat = 0.13)
+        val a = song(120.0, 64.0, tick = 2000.0)
+        val b = song(126.0, 60.0, tick = 3200.0, firstBeat = 0.13)
         feed(blend, sink, a)
         sink.took(blend.end(another = true, sink.room))
         assertTrue(blend.blending)
@@ -254,9 +284,13 @@ class MixTest {
         assertNotNull(d)
         assertEquals(MixStyle.Beat, d!!.style)
         assertEquals(1.05, d.speed, 0.012)
-        // Nothing is lost: the two songs take their own time, less the stretch of the old one that the new one plays over.
-        val expected = a.size / 2.0 / rate + b.size / 2.0 / rate - (d.end - d.start)
-        assertEquals(expected, sink.data.size / 2.0 / rate, 0.1)
+        // Nothing is lost but what was meant to go: the two songs take their own time, less the stretch of
+        // the old one that the new one plays over, the little the old song gains by drifting faster,
+        // and whatever of its ending was left out.
+        val eased = d.start - d.from
+        val expected = a.size / 2.0 / rate + b.size / 2.0 / rate - (d.end - d.start) - (30.0 - d.end) - d.skip -
+            (eased - eased / ((1 + d.speed) / 2))
+        assertEquals(expected, sink.data.size / 2.0 / rate, 0.15)
         // Inside the overlap the beats of the old song (now at the new tempo) fall on the beats of the new one.
         val newBeats = blips(sink.data, 3200.0, 0.0, sink.data.size / 2.0 / rate)
         assertTrue("new song's beats heard: ${newBeats.size}", newBeats.size > 20)
@@ -278,9 +312,9 @@ class MixTest {
         val blend = Blend(now).apply { configure(rate, 2); seconds = 6; smart = true }
         val sink = Sink()
         val gap = ShortArray(rate * 2 * 2)
-        feed(blend, sink, song(100.0, 30.0) + gap)
+        feed(blend, sink, song(100.0, 62.0) + gap)
         sink.took(blend.end(another = true, sink.room))
-        feed(blend, sink, gap + song(133.0, 30.0))
+        feed(blend, sink, gap + song(133.0, 40.0))
         sink.took(blend.end(another = false, sink.room))
         // Four seconds of silence went in; none of it is heard.
         var quiet = 0
@@ -297,19 +331,52 @@ class MixTest {
         assertFalse(d.style == MixStyle.Beat)
     }
 
-    @Test fun thePlayerIsToldHowFarTheSoundRunsBehind() {
+    @Test fun thePlayerIsToldWhenTheNewSongTakesOver() {
         val blend = Blend(now).apply { configure(rate, 2); seconds = 6; smart = true }
         val sink = Sink()
-        feed(blend, sink, song(120.0, 30.0))
-        assertEquals(0L, blend.leadMs)
-        val before = blend.epoch
+        feed(blend, sink, song(120.0, 64.0))
+        assertNull(blend.turnover)
         sink.took(blend.end(another = true, sink.room))
-        assertEquals(before + 1, blend.epoch)
-        feed(blend, sink, song(121.0, 30.0))
-        // The new song was held back while the old one played on alone: between the look-ahead and that plus the slack.
-        assertTrue("lead ${blend.leadMs}", blend.leadMs in (Mixing.LOOK * 1000).toLong()..((Mixing.LOOK + Mixing.SLACK + 0.7) * 1000).toLong())
+        val turn = blend.turnover!!
+        // Half a minute of the old song was still to be heard when the new one was handed over.
+        assertEquals(30.0, turn.tailFrames.toDouble() / rate, 0.1)
+        assertEquals(-1L, turn.switchFrames)
+        feed(blend, sink, song(121.0, 40.0))
+        // The new song takes over where the basses change hands, and by then it is that far in.
+        val d = blend.lastDecision!!
+        val switch = turn.switchFrames.toDouble() / rate
+        assertEquals(d.start + d.swap, switch, 0.5)
+        assertEquals(d.swap + d.skip, turn.headFrames.toDouble() / rate, 0.05)
         blend.flush(keepTail = false)
-        assertEquals(0L, blend.leadMs)
+        assertNull(blend.turnover)
+    }
+
+    @Test fun thePositionStaysWithTheOldSongUntilTheNewOneTakesOver() {
+        val heard = app.nocturne.audio.Heard()
+        val second = 1_000_000L
+        // Nothing kept back: the output's count is the truth.
+        assertEquals(5 * second, heard.place(5 * second))
+        // A song ends, for the output, at 200 s, with 30 s of it still to be heard.
+        val turn = Blend.Turnover(30L * rate, rate, 2, 170L * rate * 2)
+        heard.edge(200 * second, turn)
+        assertEquals(199 * second, heard.place(199 * second))
+        // The output now counts the new song from its start; what is heard is the old one, 30 s before its end.
+        assertEquals(170 * second, heard.place(200 * second))
+        assertEquals(180 * second, heard.place(210 * second))
+        // The new song takes over 21 s after the handover, 4 s into itself.
+        turn.set(21L * rate, 4L * rate)
+        assertEquals(190 * second, heard.place(220 * second))
+        assertEquals(204 * second, heard.place(221 * second))
+        assertEquals(214 * second, heard.place(231 * second))
+        // What had been heard by then, in frames: 170 s before the song ended, and 31 s since.
+        assertEquals(201L * rate, heard.played(231 * second, 0, rate))
+        // The next song's end works from there in the same way.
+        val next = Blend.Turnover(30L * rate, rate, 2, 0)
+        heard.edge(400 * second, next)
+        assertEquals(366 * second, heard.place(383 * second))
+        assertEquals(370 * second, heard.place(400 * second))
+        heard.clear()
+        assertEquals(400 * second, heard.place(400 * second))
     }
 
     @Test fun aSongTooShortToStudyIsSimplyFaded() {
@@ -330,6 +397,7 @@ class MixTest {
         sink.took(blend.end(another = true, sink.room))
         feed(blend, sink, song(120.0, 2.0))
         assertTrue(blend.blending)
+        assertNotNull(blend.turnover)
         blend.flush(keepTail = false)
         assertFalse(blend.blending)
         sink.data = ShortArray(0)
@@ -339,11 +407,75 @@ class MixTest {
     }
 
     @Test fun studyingASongsEndIsQuick() {
-        val tail = song(124.0, 18.0)
+        val tail = song(124.0, 30.0)
         study(tail)
         val start = System.nanoTime()
         repeat(3) { study(tail) }
         val each = (System.nanoTime() - start) / 3e6
-        assertTrue("one study took $each ms", each < 400)
+        assertTrue("one study took $each ms", each < 600)
+    }
+
+    @Test fun theArrivingSongIsTakenInFasterThanItIsPlayed() {
+        // The clock stands still, as it nearly does while a phone decodes: an eighth of what comes in goes out.
+        val blend = Blend(now) { 0L }.apply { configure(rate, 2); seconds = 8; smart = true }
+        val sink = Sink()
+        feed(blend, sink, song(120.0, 64.0))
+        sink.took(blend.end(another = true, sink.room))
+        val before = sink.data.size
+        feed(blend, sink, song(122.0, 14.0))
+        // Fourteen seconds went in and under two came out: the rest is in hand for the study.
+        assertTrue("came out ${(sink.data.size - before) / 2.0 / rate} s", (sink.data.size - before) / 2.0 / rate < 2.0)
+        assertNull(blend.lastDecision)
+        feed(blend, sink, song(122.0, 2.0))
+        assertNotNull(blend.lastDecision)
+    }
+
+    @Test fun aSlowSourceNeverLeavesTheOutputDry() {
+        // Here the clock runs with the sound: what comes in at playing speed goes out at playing speed.
+        var heard = 0L
+        val blend = Blend(now) { heard * 1_000_000_000L / rate / 2 }.apply { configure(rate, 2); seconds = 8; smart = true }
+        val sink = Sink()
+        feed(blend, sink, song(120.0, 64.0))
+        sink.took(blend.end(another = true, sink.room))
+        val before = sink.data.size
+        val next = song(122.0, 6.0)
+        var at = 0
+        while (at < next.size) {
+            heard += 3840
+            sink.took(blend.push(next.copyOfRange(at, at + 3840), 3840, sink.room))
+            at += 3840
+        }
+        assertEquals(6.0, (sink.data.size - before) / 2.0 / rate, 0.2)
+    }
+
+    @Test fun leavingASongGivesItAShortWayOut() {
+        val blend = Blend(now).apply { configure(rate, 2); seconds = 8; smart = true }
+        val sink = Sink()
+        feed(blend, sink, song(120.0, 20.0))
+        // Nobody asked to leave: a jump is just a jump.
+        assertNull(blend.leave(0))
+        blend.arm()
+        val out = blend.leave(rate.toLong())!!
+        assertEquals(Blend.LEAVE, out.size / 2.0 / rate, 0.05)
+        fun level(from: Double, to: Double): Double {
+            var sum = 0.0
+            val a = (from * rate).toInt() * 2
+            val b = (to * rate).toInt() * 2
+            for (i in a until b) sum += out[i].toDouble() * out[i]
+            return Math.sqrt(sum / (b - a))
+        }
+        // It starts as loud as the song was and is gone at the end, without a click at either side.
+        assertTrue("opens at ${level(0.05, 0.4)}", level(0.05, 0.4) > 1500)
+        assertTrue("closes at ${level(1.4, 1.6)}", level(1.4, 1.6) < 150)
+        assertTrue(abs(out[0].toInt()) < 400 && abs(out[out.size - 2].toInt()) < 100)
+        // It carries on from what was last handed on: the half second not heard yet comes first.
+        blend.flush(keepTail = false)
+        // The next song then comes up softly instead of bursting in.
+        sink.data = ShortArray(0)
+        feed(blend, sink, ShortArray(rate * 2) { 8000 })
+        assertTrue(abs(sink.data[0].toInt()) < 200)
+        assertTrue(sink.data[sink.data.size - 2] == 8000.toShort())
+        // Once is once.
+        assertNull(blend.leave(0))
     }
 }

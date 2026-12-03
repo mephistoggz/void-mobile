@@ -17,6 +17,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import android.webkit.CookieManager
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.remember
+import app.nocturne.net.SpotifyPage
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -60,7 +67,17 @@ fun ImportScreen(env: RowEnv) {
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(s.importTitle, onBack = { model.back() })
         when (state) {
-            ImportState.Idle, ImportState.Loading, is ImportState.Failed -> Column(Modifier.padding(horizontal = 16.dp)) {
+            ImportState.Idle, ImportState.Loading, is ImportState.Failed -> Column(
+                Modifier.padding(horizontal = 16.dp).verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
+            ) {
+                // The main way in: the user's own Spotify account, with every list it has.
+                val signedIn = remember { SpotifyPage.signedIn(runCatching { CookieManager.getInstance().getCookie(SpotifyPage.HOME) }.getOrNull()) }
+                Text(s.spotifySignInNote, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Button(
+                    onClick = { model.open(Screen.Spotify) }, contentPadding = PaddingValues(vertical = 14.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                ) { Text(if (signedIn || model.spotifyLists.isNotEmpty()) s.spotifyMine else s.spotifySignIn, fontWeight = FontWeight.SemiBold) }
+                Text(s.spotifyOther, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 30.dp, bottom = 6.dp))
                 Text(s.importNote, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(
                     value = model.importLink, onValueChange = { model.importLink = it.take(400) }, singleLine = true,
@@ -76,7 +93,7 @@ fun ImportScreen(env: RowEnv) {
                     keyboardActions = KeyboardActions(onGo = { model.fetchImport() }),
                     modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
                 )
-                Button(
+                FilledTonalButton(
                     enabled = state != ImportState.Loading && Spotify.mentions(model.importLink),
                     onClick = { model.fetchImport() }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                 ) { Text(s.importFetch) }

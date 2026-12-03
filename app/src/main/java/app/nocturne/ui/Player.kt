@@ -81,6 +81,17 @@ import app.nocturne.download.Downloads
 import app.nocturne.net.Lyrics
 import app.nocturne.playback.PlayerState
 import coil.compose.AsyncImage
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import app.nocturne.playback.MixEvent
+import app.nocturne.playback.MixMonitor
 
 /** What is playing, in a rounded bar above the tabs on every page. The song's progress runs around its cover. */
 @Composable
@@ -193,6 +204,7 @@ fun NowPlaying(env: RowEnv) {
                     Panel.Queue -> QueuePane(state, env)
                 }
             }
+            MixBadge()
             Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(track.title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -274,6 +286,40 @@ Modifier.fillMaxWidth(),
                 }
             }
         }
+        }
+    }
+}
+
+/** Shows, while one song is being mixed into the next, what the smart mix is doing. */
+@Composable
+private fun MixBadge() {
+    val s = LocalStrings.current
+    val palette = LocalPalette.current
+    val event by MixMonitor.now.collectAsStateWithLifecycle()
+    // The words stay up while the badge slides away.
+    var last by remember { mutableStateOf<MixEvent?>(null) }
+    event?.let { last = it }
+    AnimatedVisibility(event != null, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+        val shown = last ?: return@AnimatedVisibility
+        val pulse by rememberInfiniteTransition(label = "mix").animateFloat(
+            0.35f, 1f, infiniteRepeatable(tween(520), RepeatMode.Reverse), label = "mix",
+        )
+        Row(
+            Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                Modifier.clip(CircleShape).background(palette.accent.copy(alpha = 0.14f)).padding(horizontal = 14.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(palette.accent.copy(alpha = pulse)))
+                Text(
+                    listOf(s.smartMix, s.mixStyle(shown.note.style), s.mixTempo(shown.note.tailBpm, shown.note.headBpm))
+                        .filter { it.isNotEmpty() }.joinToString(" · "),
+                    style = MaterialTheme.typography.labelLarge, color = palette.accent, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 9.dp),
+                )
+            }
         }
     }
 }

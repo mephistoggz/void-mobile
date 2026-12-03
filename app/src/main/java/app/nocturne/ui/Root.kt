@@ -137,6 +137,7 @@ fun AppRoot(model: AppModel) {
                             Screen.SignIn -> SignInScreen(env)
                             Screen.Equalizer -> EqualizerScreen(env)
                             Screen.Import -> ImportScreen(env)
+                            Screen.Spotify -> SpotifyScreen(env)
                         }
                     }
                 }

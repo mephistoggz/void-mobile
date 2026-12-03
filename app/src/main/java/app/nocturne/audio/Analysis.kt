@@ -88,8 +88,26 @@ class Features(
     val keyTrust: Double,
     /** For every [STEP] seconds, whether the middle of the sound, where voices live, leads it. */
     val voiced: BooleanArray,
+    /** How much new sound starts in each instant, [fps] times a second: drum hits and notes stand out of it. */
+    val onsets: FloatArray = FloatArray(0),
+    val fps: Double = 0.0,
+    /** How hard the hardest things in it start: drum hits score high, held notes and slow swells low. */
+    val punch: Double = 0.0,
 ) {
     val bpm: Double get() = if (beat > 0) 60.0 / beat else 0.0
+
+    private val usual: Double by lazy { if (onsets.isEmpty()) 0.0 else onsets.average() }
+
+    /** How busy [from]..[to] is with things starting, against the stretch as a whole: about 1 is as usual, near 0 is still. */
+    fun drive(from: Double, to: Double): Double {
+        if (fps <= 0 || usual <= 1e-9) return 0.0
+        val a = (from * fps).toInt().coerceIn(0, onsets.size)
+        val b = (to * fps).toInt().coerceIn(a, onsets.size)
+        if (b - a < 4) return 0.0
+        var sum = 0.0
+        for (i in a until b) sum += onsets[i]
+        return sum / (b - a) / usual
+    }
 
     /** The share of [from]..[to] in which a voice is likely to be heard. */
     fun voice(from: Double, to: Double): Double {
@@ -193,7 +211,9 @@ object Analysis {
             spectrum.stereo && frame < spectrum.centre.size && loud[i] > level - 10 &&
                 spectrum.centreShare[frame] > 0.6f && spectrum.centre[frame] > usual * 0.5f
         }
-        val tempo = if (wantBeat && seconds >= 2.5) tempo(spectrum.flux, rate.toDouble() / FLUX_HOP) else null
+        val fps = rate.toDouble() / FLUX_HOP
+        val onsets = rise(spectrum.flux, fps)
+        val tempo = if (wantBeat && seconds >= 2.5) tempo(onsets, fps) else null
         val key = if (wantKey && seconds >= 2.0) key(x, rate) else null
         return Features(
             seconds = seconds,
@@ -201,7 +221,8 @@ object Analysis {
             silentTail = ((loud.size - 1 - lastSound) * Features.STEP - 0.05).coerceAtLeast(0.0) + (seconds - loud.size * Features.STEP),
             level = level, loudness = loud, quietClose = quietClose,
             beat = tempo?.period ?: 0.0, beatAt = tempo?.phase ?: 0.0, beatTrust = tempo?.trust ?: 0.0,
-            key = key?.first ?: -1, keyTrust = key?.second ?: 0.0, voiced = voiced,
+            key = key?.first ?: -1, keyTrust = key?.second ?: 0.0, voiced = voiced, onsets = onsets, fps = fps,
+            punch = spectrum.punch.toDouble(),
         )
     }
 
@@ -213,6 +234,7 @@ object Analysis {
         val centreShare: FloatArray,
         /** False for sound with no stereo width at all, where the middle says nothing. */
         val stereo: Boolean,
+        val punch: Float,
     )
 
     /** How much new sound arrives in each instant (which is where beats show), and how much voice-range sound sits in the middle. */
@@ -281,17 +303,16 @@ object Analysis {
         }
         val strong = all.sorted().let { if (it.isEmpty()) 0f else it[(it.size * 0.97).toInt().coerceAtMost(it.size - 1)] }
         // Sound in which nothing ever starts has no beat, however regular its ripples are.
-        if (max(strong, strongDeep) < 3f) flux.fill(0f)
-        return Spectrum(flux, centre, share, side != null && width > whole * 0.01)
+        // (Real drums reach far above a hundred here; ripples in held chords stay in single figures.)
+        if (max(strong, strongDeep) < 12f) flux.fill(0f)
+        return Spectrum(flux, centre, share, side != null && width > whole * 0.01, max(strong, strongDeep))
     }
 
     class Tempo(val period: Double, val phase: Double, val trust: Double)
 
-    /** Finds the beat in a curve of onsets sampled [fps] times a second. Null when there is none to speak of. */
-    fun tempo(flux: FloatArray, fps: Double): Tempo? {
+    /** Keeps of [flux] only what stands out from the moments around it, so sound that is merely held does not count. */
+    fun rise(flux: FloatArray, fps: Double): FloatArray {
         val n = flux.size
-        if (n < fps * 2.5) return null
-        // Keep only what stands out from the last half second, so sustained sound does not count as beats.
         val env = FloatArray(n)
         val reach = (fps * 0.35).toInt().coerceAtLeast(2)
         var sum = 0.0
@@ -302,35 +323,61 @@ object Analysis {
             while (from < i - reach) sum -= flux[from++]
             env[i] = max(0f, flux[i] - (sum / (to - from)).toFloat())
         }
-        val mean = env.average()
+        return env
+    }
+
+    /**
+     * Finds the beat in a curve of onsets (see [rise]) sampled [fps] times a second. Null when there
+     * is none to speak of.
+     *
+     * A beat is taken to be a pulse the music also repeats at two, four and eight times its length:
+     * the bar and the phrase. That is what tells it from the dotted rhythms and echoes that real
+     * songs are full of, which repeat just as strongly on their own but do not add up to bars.
+     */
+    fun tempo(onsets: FloatArray, fps: Double): Tempo? {
+        val n = onsets.size
+        if (n < fps * 2.5) return null
+        val env = FloatArray(n)
+        val mean = onsets.average().toFloat()
         var energy = 0.0
-        for (i in 0 until n) { env[i] -= mean.toFloat(); energy += env[i] * env[i] }
+        for (i in 0 until n) { env[i] = onsets[i] - mean; energy += env[i] * env[i] }
         if (energy < 1e-9) return null
 
-        val minLag = (fps * 60 / 185).toInt().coerceAtLeast(2)
-        val maxLag = min((fps * 60 / 62).toInt(), n / 2)
+        val minLag = (fps * 60 / 190).toInt().coerceAtLeast(2)
+        val maxLag = min((fps * 60 / 60).toInt(), n / 2)
         if (maxLag <= minLag) return null
-        fun correlation(lag: Int): Double {
-            if (lag >= n - 4) return 0.0
+        val reach = min(maxLag * 8 + 2, n - 5)
+        val same = DoubleArray(max(reach, maxLag) + 2)
+        for (lag in 1..reach) {
             var s = 0.0
             for (i in 0 until n - lag) s += env[i] * env[i + lag]
-            return s / energy * n / (n - lag)
+            same[lag] = s / energy * n / (n - lag)
         }
-        val known = HashMap<Int, Double>()
-        fun at(lag: Int) = known.getOrPut(lag) { correlation(lag) }
+        fun at(lag: Int) = if (lag in 1..reach) same[lag] else 0.0
+        // The best agreement close to a lag: a multiple of a whole number of frames is never exact.
+        fun near(lag: Int): Double {
+            val w = max(1, (lag * 0.02).roundToInt())
+            var top = 0.0
+            for (l in max(1, lag - w)..min(reach, lag + w)) top = max(top, same[l])
+            return top
+        }
+        // Half a beat counts a little as well: a true beat is usually filled in between, a mistaken one is not.
+        fun score(lag: Int) = at(lag) + near(lag * 2) + near(lag * 4) + 0.5 * near(lag * 8) + 0.5 * max(at(lag / 2), at((lag + 1) / 2))
+        val scores = DoubleArray(maxLag + 2)
+        for (lag in minLag..maxLag) scores[lag] = score(lag)
         var best = -1
-        var top = -1e9
+        var top = 0.0
         for (lag in minLag..maxLag) {
-            val bpm = fps * 60 / lag
+            val s = scores[lag]
+            if (s <= 0 || s < scores[lag - 1] || s < scores[lag + 1]) continue
             // People tap along somewhere near 120; much faster or slower readings are usually a multiple.
-            val octaves = ln(bpm / 120.0) / ln(2.0)
-            val liking = exp(-0.5 * (octaves / 0.75) * (octaves / 0.75))
-            val score = (at(lag) + 0.5 * at(lag * 2) + 0.25 * at(lag * 3)) * liking
-            if (score > top) { top = score; best = lag }
+            val octaves = ln(fps * 60 / lag / 120.0) / ln(2.0)
+            val liked = s * exp(-0.5 * octaves * octaves)
+            if (liked > top) { top = liked; best = lag }
         }
         if (best < 0) return null
-        val trust = at(best).coerceIn(0.0, 1.0)
-        if (trust < 0.08) return null
+        val trust = (scores[best] / 3.5).coerceIn(0.0, 1.0)
+        if (trust < 0.1) return null
 
         // The lag is a whole number of frames; slide a comb of teeth over the curve to pin the period down finely.
         fun value(pos: Double): Double {
@@ -435,13 +482,28 @@ object Analysis {
  */
 object Stretch {
     /** [speed] above 1 makes [input] shorter and faster. Interleaved 16-bit samples in and out. */
-    fun run(input: ShortArray, count: Int, channels: Int, rate: Int, speed: Double): ShortArray {
+    fun run(input: ShortArray, count: Int, channels: Int, rate: Int, speed: Double): ShortArray =
+        glide(input, count, channels, rate, speed, 0)
+
+    /** How many frames come out of the first [glide] frames when the speed moves evenly from 1 to [speed] over them. */
+    fun glided(glide: Int, speed: Double): Int = (glide / ((1 + speed) / 2)).toInt()
+
+    /**
+     * Like [run], but the speed moves evenly from 1 to [speed] while the first [glide] frames of
+     * [input] go by, and stays there: a tempo that drifts to its new value instead of jumping.
+     */
+    fun glide(input: ShortArray, count: Int, channels: Int, rate: Int, speed: Double, glide: Int): ShortArray {
         val frames = count / channels
         val hop = (rate * 0.02).toInt()
         val size = hop * 2
         val reach = (rate * 0.01).toInt()
-        val outFrames = (frames / speed).toInt()
+        val eased = glide.coerceIn(0, frames)
+        val ramp = glided(eased, speed)
+        val outFrames = ramp + ((frames - eased) / speed).toInt()
         if (frames < size * 2 || outFrames < size) return input.copyOf(outFrames.coerceAtLeast(0) * channels)
+        /** The frame of the input that belongs at frame [u] of the output. */
+        fun place(u: Int): Int =
+            if (u < ramp) (u + (speed - 1) * u.toDouble() * u / (2.0 * ramp)).toInt() else eased + ((u - ramp) * speed).toInt()
         // Pieces are matched on a thinned single channel, which is all the ear's sense of phase needs.
         val thin = 4
         val guide = Analysis.mono(input, 0, frames * channels, channels, thin)
@@ -450,7 +512,7 @@ object Stretch {
         var previous = 0
         var k = 0
         while (k * hop + size <= outFrames + hop) {
-            val ideal = (k * hop * speed).toInt()
+            val ideal = place(k * hop)
             var pick = ideal.coerceIn(0, frames - size)
             if (k > 0) {
                 // The piece that would follow the last one seamlessly; look near the ideal place for one like it.

@@ -136,6 +136,16 @@ class PlayerConnection(private val context: Context, private val scope: Coroutin
         if (c.mediaItemCount == 0) play(tracks) else c.addMediaItems(tracks.map { it.toMediaItem() })
     }
 
+    fun pause() = run { c -> c.pause() }
+
+    /** Carries on where the music stopped, if it is not playing already. */
+    fun resume() = run { c ->
+        if (!c.isPlaying) {
+            if (c.playbackState == Player.STATE_IDLE) c.prepare()
+            c.play()
+        }
+    }
+
     fun toggle() = run { c ->
         if (c.isPlaying || (c.playWhenReady && c.playbackState == Player.STATE_BUFFERING)) c.pause()
         else {

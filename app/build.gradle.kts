@@ -19,7 +19,7 @@ android {
         applicationId = "app.nocturne"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
+        versionCode = 9
         versionName = "1.3.0"
         // Where the app looks for a newer version: a small file that names it and the address of its APK.
         buildConfigField(
@@ -67,6 +67,9 @@ tasks.withType<Test>().configureEach {
     systemProperty("nocturne.live", if (project.hasProperty("live")) "1" else "")
     // Screenshots of every screen, written to app/build/shots: ./gradlew testDebugUnitTest -Pshots
     systemProperty("nocturne.shots", if (project.hasProperty("shots")) "1" else "")
+    // A folder of raw songs to try transitions on, for listening to the result: ./gradlew testDebugUnitTest -Plab=/path
+    systemProperty("nocturne.lab", (project.findProperty("lab") as String?) ?: "")
+    systemProperty("nocturne.pairs", (project.findProperty("pairs") as String?) ?: "")
     systemProperty("roborazzi.test.record", "true")
     systemProperty("robolectric.graphicsMode", "NATIVE")
     systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
@@ -86,6 +89,7 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.webkit:webkit:1.12.1")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
 

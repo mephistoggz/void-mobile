@@ -40,6 +40,11 @@ import app.nocturne.playback.PlayerState
 import app.nocturne.ui.AppModel
 import app.nocturne.ui.ImportState
 import app.nocturne.net.Identity
+import app.nocturne.net.SpotifyPlaylist
+import app.nocturne.audio.MixNote
+import app.nocturne.audio.MixStyle
+import app.nocturne.playback.MixEvent
+import app.nocturne.playback.MixMonitor
 import app.nocturne.data.Span
 import app.nocturne.ui.Dialog
 import app.nocturne.ui.MenuTarget
@@ -304,14 +309,26 @@ class ScreensTest {
         rule.waitForIdle()
         check(app.settings.value.smartMix && app.settings.value.crossfade == 8) { "the smart transition did not switch on" }
         shot("26-settings-smart-mix")
+        // What the engine did lately is listed, and the player says so while a transition is heard.
+        val mix = MixEvent(MixNote(MixStyle.Beat, 125.0, 121.9, 0.975, 7.9, 1.9, 5.4, 3.0), songs[0].title, songs[1].title, System.currentTimeMillis())
+        rule.runOnUiThread {
+            MixMonitor.started(MixEvent(MixNote(MixStyle.Filter, 125.0, 101.0, 1.0, 3.8, 1.7, 5.4, 0.0), songs[2].title, songs[0].title, System.currentTimeMillis() - 240_000))
+            MixMonitor.started(mix)
+        }
+        rule.onNodeWithText("Son geçişler").performScrollTo().performClick()
+        shot("26-recent-mixes")
+        rule.onNodeWithText("Kapat").performClick()
+        rule.runOnUiThread { model.showPlayer = true }
+        shot("26-player-mix-badge")
+        rule.runOnUiThread { model.showPlayer = false; MixMonitor.over(mix) }
+        rule.waitForIdle()
         // One sign-in with two YouTube Music libraries: the question that is asked.
         app.settings.update { it.copy(accountName = "Meyus") }
         rule.runOnUiThread {
             app.account.preview(
                 listOf(
-                    Identity("Meyus", "@meyus", null, null, 0, true),
-                    Identity("Void Müzik", "@voidmuzik · 128 abone", null, "112233445566778899001", 0, false),
-                    Identity("Gece Kayıtları", "", null, "998877665544332211009", 0, false),
+                    Identity("Meyus", "301 abone", null, null, 0, false, "@meyus", "Meyus", "meyus@example.com"),
+                    Identity("Void Müzik", "Abone yok", null, "112233445566778899001", 0, true, "@voidmuzik", "Meyus", "meyus@example.com"),
                 )
             )
         }
@@ -324,6 +341,21 @@ class ScreensTest {
         // A list brought over from a file, then looked up song by song on YouTube Music.
         rule.runOnUiThread { model.back(); model.openImport() }
         shot("28-import")
+        // The user's own Spotify playlists, as they are listed after signing in on Spotify's page.
+        rule.runOnUiThread {
+            model.spotifyPreview = true
+            model.spotifyLists = listOf(
+                SpotifyPlaylist("liked", "", "", null, 412),
+                SpotifyPlaylist("37i9dQZF1DXcBWIGoYBM5M", "Yol şarkıları", "Meyus", songs[0].cover, 86),
+                SpotifyPlaylist("37i9dQZF1DX4o1oenSJRJd", "Gece yarısı", "Meyus", songs[1].cover, 240),
+                SpotifyPlaylist("37i9dQZF1DX0XUsuxWHRQd", "Spor", "Meyus", songs[2].cover, 57),
+                SpotifyPlaylist("37i9dQZF1DWXRqgorJj26U", "2000'ler", "Spotify", songs[3].cover, 150),
+            )
+            model.open(Screen.Spotify)
+        }
+        shot("28-spotify-lists")
+        rule.runOnUiThread { model.back(); model.spotifyPreview = false }
+        rule.waitForIdle()
         val export = File(app.cacheDir, "Yaz_2026.csv")
         export.writeText(
             "Track Name,Artist Name(s),Duration (ms)\n" + songs.joinToString("\n") { "\"${it.title}\",\"${it.artist}\",${(it.duration * 1000).toInt()}" } +
@@ -345,7 +377,7 @@ class ScreensTest {
         // The listening summary, page by page.
         rule.runOnUiThread { model.showRecap = true }
         shot("29-recap-1", 2500)
-        for (page in 2..9) {
+        for (page in 2..11) {
             rule.onRoot().performTouchInput { click(Offset(width * 0.8f, height * 0.6f)) }
             shot("29-recap-$page", 2500)
         }

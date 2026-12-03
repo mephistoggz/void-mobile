@@ -103,7 +103,19 @@ data class Recap(
     val longestStreak: Int,
     val bestDay: LocalDate?,
     val bestDaySeconds: Int,
+    /** The song the span opened with: the most listened one of its first day with music. */
+    val first: TopSong? = null,
+    val firstDay: LocalDate? = null,
+    /**
+     * The number one song through the span: seconds of it in each stretch. A stretch is a day of the
+     * month for [Span.Month] and a month otherwise; [journeyLabels] holds the day or month number of each.
+     */
+    val journey: List<Int> = emptyList(),
+    val journeyLabels: List<Int> = emptyList(),
 ) {
+    /** The stretch in which the number one song was listened to most, as an index into [journey]. */
+    val journeyPeak: Int get() = journey.indices.maxByOrNull { journey[it] } ?: -1
+
     val minutes: Int get() = (seconds / 60).toInt()
 
     /** 0 night, 1 morning, 2 afternoon, 3 evening: the part of the day with the most listening. */
@@ -159,10 +171,28 @@ data class Recap(
                 val lead = of.maxByOrNull { it.seconds }!!
                 TopArtist(lead.song.artist.trim(), of.sumOf { it.seconds }, of.sumOf { it.plays }, lead.song.cover, lead.id)
             }.sortedWith(compareByDescending<TopArtist> { it.seconds }.thenBy { it.name })
+            val opening = days.firstOrNull { (_, log) -> log.seconds.values.any { it > 0 } }
+            val first = opening?.second?.seconds?.maxByOrNull { it.value }?.key?.let { id -> songs.firstOrNull { it.id == id } }
+            // The road of the number one song: by day inside a month, by month inside a year, and over
+            // the last twelve months when everything is looked at.
+            val top = songs.firstOrNull()?.id
+            val stretches: List<Pair<Int, (LocalDate) -> Boolean>> = when (span) {
+                Span.Month -> (1..today.lengthOfMonth()).map { d -> d to { date: LocalDate -> date.dayOfMonth == d } }
+                Span.Year -> (1..12).map { m -> m to { date: LocalDate -> date.monthValue == m } }
+                Span.All -> (11 downTo 0).map { back ->
+                    val month = today.minusMonths(back.toLong())
+                    month.monthValue to { date: LocalDate -> date.year == month.year && date.monthValue == month.monthValue }
+                }
+            }
+            val journey = if (top == null) emptyList() else stretches.map { (_, inside) ->
+                days.filter { inside(it.first) }.sumOf { it.second.seconds[top] ?: 0 }
+            }
             return Recap(
                 span = span, year = today.year, month = today.monthValue, seconds = all, plays = plays.values.sum(),
                 songCount = songs.size, artistCount = artists.size, topSongs = songs.take(5), topArtists = artists.take(5),
                 hours = hours.toList(), activeDays = active, longestStreak = longest, bestDay = best, bestDaySeconds = bestSeconds,
+                first = first, firstDay = opening?.first,
+                journey = journey, journeyLabels = stretches.map { it.first },
             )
         }
     }

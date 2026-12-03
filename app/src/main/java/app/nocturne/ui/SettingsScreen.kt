@@ -26,7 +26,15 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.flow.first
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -59,7 +67,11 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import app.nocturne.audio.Blend
+import app.nocturne.playback.MixEvent
+import app.nocturne.playback.MixMonitor
 import app.nocturne.data.Appearance
 import kotlin.math.roundToInt
 
@@ -114,6 +126,12 @@ fun SettingsScreen(env: RowEnv) {
             SwitchRow(s.smartMix, s.smartMixNote, prefs.smartMix && prefs.crossfade > 0) { on ->
                 model.settings.update { it.copy(smartMix = on, crossfade = if (on && it.crossfade == 0) 8 else it.crossfade) }
             }
+            if (prefs.smartMix && prefs.crossfade > 0) {
+                val mixes by MixMonitor.log.collectAsStateWithLifecycle()
+                var showMixes by remember { mutableStateOf(false) }
+                GoRow(s.recentMixes, s.mixCount(mixes.size)) { showMixes = true }
+                if (showMixes) RecentMixes(mixes, env) { showMixes = false }
+            }
             GoRow(s.sleepTimer, sleepSummary(model)) { model.sleepSheet = true }
 
             Label(s.account)
@@ -136,10 +154,7 @@ fun SettingsScreen(env: RowEnv) {
                         if (account.busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                     }
                     // One address can hold several YouTube Music libraries; this picks another of them.
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        TextButton(enabled = !account.asking, onClick = { model.account.askIdentities() }) { Text(s.switchAccount) }
-                        if (account.asking) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                    }
+                    TextButton(enabled = !account.asking, onClick = { model.account.askIdentities() }) { Text(s.switchAccount) }
                 } else {
                     Text(s.signInNote, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     FilledTonalButton(onClick = { model.open(Screen.SignIn) }, modifier = Modifier.padding(top = 10.dp)) { Text(s.signIn) }
@@ -200,6 +215,40 @@ fun SettingsScreen(env: RowEnv) {
             )
         }
     }
+}
+
+/** What the smart mix did lately, song by song: the place to look when a transition did not sound as promised. */
+@Composable
+private fun RecentMixes(mixes: List<MixEvent>, env: RowEnv, onClose: () -> Unit) {
+    val s = LocalStrings.current
+    val clipboard = LocalClipboardManager.current
+    val clock = remember { java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()) }
+    fun line(e: MixEvent) = s.mixLine(e.note.style, e.note.tailBpm, e.note.headBpm, e.note.speed, e.note.overlap, e.note.cut, e.note.silence)
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(s.recentMixes) },
+        text = {
+            if (mixes.isEmpty()) Text(s.recentMixesNone, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            else Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
+                for (e in mixes) {
+                    Column(Modifier.padding(vertical = 7.dp)) {
+                        Text(
+                            clock.format(java.util.Date(e.at)) + "  " + e.from + " → " + e.to,
+                            fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(line(e), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text(s.close) } },
+        dismissButton = {
+            if (mixes.isNotEmpty()) TextButton(onClick = {
+                clipboard.setText(AnnotatedString(mixes.joinToString("\n") { clock.format(java.util.Date(it.at)) + " " + it.from + " → " + it.to + ": " + line(it) }))
+                env.model.say(s.copied)
+            }) { Text(s.copy) }
+        },
+    )
 }
 
 @Composable
@@ -271,7 +320,16 @@ fun SignInPane(env: RowEnv, onBack: () -> Unit, onDone: () -> Unit) {
     val s = LocalStrings.current
     var progress by remember { mutableStateOf(true) }
     var view by remember { mutableStateOf<WebView?>(null) }
+    var adopted by remember { mutableStateOf(false) }
     DisposableEffect(Unit) { onDispose { view?.destroy() } }
+    // The page stays open under the account question, the way YouTube puts it right after sign-in,
+    // and closes once that is answered or was not needed.
+    LaunchedEffect(adopted) {
+        if (adopted) {
+            model.account.state.first { !it.questioning }
+            onDone()
+        }
+    }
     Column(Modifier.fillMaxSize()) {
         ScreenHeader(s.signIn, onBack = onBack)
         if (progress) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -279,6 +337,10 @@ fun SignInPane(env: RowEnv, onBack: () -> Unit, onDone: () -> Unit) {
             modifier = Modifier.fillMaxSize(),
             factory = { context ->
                 WebView(context).apply {
+                    // A web view that takes its height from the page gives pages that fill the window no height.
+                    layoutParams = android.view.ViewGroup.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    )
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
                     // Google refuses sign-in from pages that announce themselves as an embedded view.
@@ -292,11 +354,11 @@ fun SignInPane(env: RowEnv, onBack: () -> Unit, onDone: () -> Unit) {
 
                         override fun onPageFinished(v: WebView?, url: String?) {
                             progress = false
-                            if (url == null || android.net.Uri.parse(url).host != "music.youtube.com") return
+                            if (adopted || url == null || android.net.Uri.parse(url).host != "music.youtube.com") return
                             val cookie = CookieManager.getInstance().getCookie("https://music.youtube.com")
                             if (model.account.adopt(cookie)) {
                                 CookieManager.getInstance().flush()
-                                onDone()
+                                adopted = true
                             }
                         }
                     }
@@ -309,13 +371,15 @@ fun SignInPane(env: RowEnv, onBack: () -> Unit, onDone: () -> Unit) {
 }
 
 /**
- * Asks which YouTube Music library to sync with, when the sign-in holds more than one: the
- * Google account's own and the brand accounts tied to the same address.
+ * Asks which YouTube Music account to sync with, laid out like the "Accounts" panel YouTube itself
+ * shows after sign-in: the Google account's name and address on top, then each channel with its
+ * picture, @name and subscriber line, and a tick on the one in use.
  */
 @Composable
 fun AccountChooser(env: RowEnv) {
     val model = env.model
     val s = LocalStrings.current
+    val palette = LocalPalette.current
     val account by model.account.state.collectAsStateWithLifecycle()
     LaunchedEffect(account.onlyOne) {
         if (account.onlyOne) {
@@ -323,37 +387,95 @@ fun AccountChooser(env: RowEnv) {
             model.account.clearOnlyOne()
         }
     }
-    val choices = account.choices ?: return
-    AlertDialog(
-        onDismissRequest = { model.account.choose(null) },
-        title = { Text(s.chooseAccount) },
-        text = {
-            Column {
-                Text(s.chooseAccountNote, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Column(Modifier.padding(top = 10.dp).heightIn(max = 340.dp).verticalScroll(rememberScrollState())) {
+    if (!account.questioning) return
+    val clipboard = LocalClipboardManager.current
+    Dialog(
+        onDismissRequest = { if (!account.asking) model.account.choose(null) },
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Column(
+            Modifier.padding(horizontal = 20.dp).widthIn(max = 460.dp).fillMaxWidth()
+                .clip(RoundedCornerShape(22.dp)).background(palette.card)
+                .border(1.dp, palette.ink.copy(alpha = 0.08f), RoundedCornerShape(22.dp)),
+        ) {
+            Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { model.account.choose(null) }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, s.back, tint = palette.ink) }
+                Text(s.accounts, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = palette.ink)
+            }
+            HorizontalDivider(color = palette.ink.copy(alpha = 0.12f))
+            val choices = account.choices
+            when {
+                choices != null -> Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
+                    var owner: String? = null
                     for (identity in choices) {
-                        val current = model.account.isCurrent(identity)
+                        val head = identity.owner + "\n" + identity.email
+                        if (head != owner && head.isNotBlank()) {
+                            if (owner != null) HorizontalDivider(Modifier.padding(horizontal = 22.dp), color = palette.ink.copy(alpha = 0.12f))
+                            Column(Modifier.padding(start = 22.dp, end = 22.dp, top = 18.dp, bottom = 14.dp)) {
+                                if (identity.owner.isNotBlank()) Text(identity.owner, color = palette.ink, style = MaterialTheme.typography.bodyLarge)
+                                if (identity.email.isNotBlank()) {
+                                    Text(identity.email, color = palette.muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 2.dp))
+                                }
+                            }
+                            HorizontalDivider(Modifier.padding(horizontal = 22.dp), color = palette.ink.copy(alpha = 0.12f))
+                            owner = head
+                        }
+                        val marked = model.account.marked(identity)
                         Row(
-                            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable { model.account.choose(identity) }
-                                .padding(vertical = 9.dp),
+                            Modifier.fillMaxWidth().clickable { model.account.choose(identity) }
+                                .padding(horizontal = 22.dp, vertical = 11.dp).semantics(mergeDescendants = true) {},
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Cover(identity.photo, Modifier.size(46.dp), CircleShape)
-                            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                                Text(identity.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Box(
+                                Modifier.size(62.dp).then(
+                                    if (marked) Modifier.border(2.dp, palette.accent, CircleShape) else Modifier
+                                ).padding(4.dp),
+                            ) { Cover(identity.photo, Modifier.fillMaxSize(), CircleShape) }
+                            Column(Modifier.weight(1f).padding(start = 14.dp, end = 10.dp)) {
                                 Text(
-                                    identity.note.ifBlank { if (identity.page == null) s.ownChannel else s.brandAccount },
-                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    identity.name, color = palette.ink, style = MaterialTheme.typography.titleMedium,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 )
+                                val second = identity.handle.ifBlank { if (identity.page == null) s.ownChannel else s.brandAccount }
+                                Text(second, color = palette.muted, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (identity.note.isNotBlank()) {
+                                    Text(identity.note, color = palette.muted, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
                             }
-                            if (current) Icon(Icons.Rounded.CheckCircle, s.inUse, tint = MaterialTheme.colorScheme.primary)
+                            if (marked) Icon(Icons.Rounded.Check, s.inUse, tint = palette.ink, modifier = Modifier.size(26.dp))
                         }
                     }
+                    Text(
+                        s.accountsNote, color = palette.muted, style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 10.dp, bottom = 18.dp),
+                    )
+                }
+                account.askFailed != null -> Column(Modifier.padding(horizontal = 22.dp, vertical = 18.dp)) {
+                    Text(s.accountsFailed, color = palette.ink, style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        account.askFailed.orEmpty(), color = palette.muted, style = MaterialTheme.typography.bodySmall,
+                        maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp),
+                    )
+                    FilledTonalButton(onClick = { model.account.askAgain() }, modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) { Text(s.retry) }
+                    OutlinedButton(onClick = { model.account.choose(null) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                        Text(s.accountsContinue)
+                    }
+                    TextButton(
+                        onClick = {
+                            clipboard.setText(AnnotatedString(account.askFailed.orEmpty()))
+                            model.say(s.copied)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(s.accountsDetail) }
+                }
+                else -> Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 30.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    CircularProgressIndicator(Modifier.size(26.dp), strokeWidth = 2.5.dp, color = palette.ink)
+                    Text(s.accountsLoading, color = palette.ink, style = MaterialTheme.typography.bodyLarge)
                 }
             }
-        },
-        confirmButton = {},
-        dismissButton = { TextButton(onClick = { model.account.choose(null) }) { Text(s.cancel) } },
-    )
+        }
+    }
 }

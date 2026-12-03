@@ -11,6 +11,9 @@ import app.nocturne.net.Lists
 import app.nocturne.net.Lyrics
 import app.nocturne.net.Match
 import app.nocturne.net.Spotify
+import app.nocturne.net.SpotifyPage
+import app.nocturne.net.SpotifyStatus
+import app.nocturne.net.SpotifyWatch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -279,9 +282,27 @@ class ImportTest {
         assertEquals(23, month.peakHour)
         assertEquals(0, month.dayPart)
 
+        // The song the month opened with, and the road of its number one day by day.
+        assertEquals(two.id, month.first!!.id)
+        assertEquals(LocalDate.parse("2026-12-01"), month.firstDay)
+        assertEquals(31, month.journey.size)
+        assertEquals(listOf(224, 224, 100, 0), month.journey.take(4))
+        assertEquals(listOf(1, 2, 3), month.journeyLabels.take(3))
+        assertEquals(0, month.journeyPeak)
+
         val year = Recap.of(stats.data, Span.Year, LocalDate.parse("2026-12-09"))!!
         assertEquals(month.seconds + 258, year.seconds)
+        assertEquals(three.id, year.first!!.id)
+        assertEquals(LocalDate.parse("2026-11-11"), year.firstDay)
+        assertEquals((1..12).toList(), year.journeyLabels)
+        assertEquals(List(11) { 0 } + 548, year.journey)
+        assertEquals(11, year.journeyPeak)
         val all = Recap.of(stats.data, Span.All, LocalDate.parse("2026-12-09"))!!
+        assertEquals(two.id, all.first!!.id)
+        assertEquals(LocalDate.parse("2025-06-01"), all.firstDay)
+        // Everything looked at: the last twelve months, so last year's June is not on the road.
+        assertEquals(two.id, all.topSongs[0].id)
+        assertEquals(List(11) { 0 } + 321, all.journey)
         assertEquals(two.id, all.topSongs.maxByOrNull { it.seconds }!!.id)
         assertEquals(2, all.dayPart)
         // A month without music has no summary, and neither has a few stray seconds.
@@ -307,6 +328,114 @@ class ImportTest {
         assertEquals(14.2, voice!!.first, 0.01)
         assertTrue("the last line needs time to be sung: ${voice.second}", voice.second in 184.0..192.0)
         assertNull(Lyrics.voice(emptyList()))
+    }
+
+    // endregion
+    // region The signed-in Spotify page
+
+    @Test
+    fun theSignInIsKnownByItsCookieAndOnlyRealListsGetAnAddress() {
+        assertTrue(SpotifyPage.signedIn("sp_t=abc; sp_dc=AQB1234567890abcdef; sp_key=x"))
+        assertFalse(SpotifyPage.signedIn("sp_t=abc; sp_landing=x"))
+        assertFalse(SpotifyPage.signedIn("sp_dc=; sp_t=1"))
+        assertFalse(SpotifyPage.signedIn(null))
+        assertEquals(listOf("sp_t", "sp_dc"), SpotifyPage.cookieNames("sp_t=abc; sp_dc=x=y"))
+        assertEquals("https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M", SpotifyPage.address("37i9dQZF1DXcBWIGoYBM5M"))
+        assertEquals("https://open.spotify.com/collection/tracks", SpotifyPage.address("liked"))
+        assertNull("nothing that could break out of the address or the script", SpotifyPage.address("x');alert(1);('"))
+    }
+
+    @Test
+    fun whatThePageNotedBecomesListsAndSongs() {
+        val lists = SpotifyPage.library(
+            """[{"id":"liked","name":"","owner":"","image":"","count":321},
+                {"id":"37i9dQZF1DXcBWIGoYBM5M","name":" Yol şarkıları ","owner":"Meyus","image":"https://i.scdn.co/image/a","count":-1},
+                {"id":"37i9dQZF1DXcBWIGoYBM5M","name":"twice","owner":"","image":"","count":2},
+                {"id":"bad id","name":"x","owner":"","image":"","count":1},
+                {"id":"37i9dQZF1DX4o1oenSJRJd","name":"","owner":"","image":"javascript:1","count":1}]"""
+        )
+        assertEquals(listOf("liked", "37i9dQZF1DXcBWIGoYBM5M"), lists.map { it.id })
+        assertEquals("Yol şarkıları", lists[1].name)
+        assertEquals(321, lists[0].count)
+        assertNull(lists[0].image)
+
+        val read = SpotifyPage.songs(
+            """{"list":{"id":"x","name":"Sayfadaki ad","owner":"Biri","image":"https://i.scdn.co/image/b","count":3},"total":3,"songs":[
+                {"id":"1","name":"Harder, Better, Faster, Stronger","artists":["Daft Punk"],"album":"Discovery","ms":224000,"image":""},
+                {"id":"2","name":"","artists":[],"album":"","ms":0,"image":""},
+                {"id":"3","name":"Get Lucky","artists":["Daft Punk","Pharrell Williams"],"album":"RAM","ms":369000,"image":""}]}""",
+            lists[1],
+        )!!
+        assertEquals("Yol şarkıları", read.name)
+        assertEquals("Meyus", read.owner)
+        assertEquals(listOf("Harder, Better, Faster, Stronger", "Get Lucky"), read.songs.map { it.title })
+        assertEquals("Daft Punk, Pharrell Williams", read.songs[1].artists)
+        assertEquals(369.0, read.songs[1].duration, 0.001)
+        assertEquals("Sayfadaki ad", SpotifyPage.songs("""{"list":{"name":"Sayfadaki ad"},"songs":[{"name":"a","artists":["b"],"ms":1}]}""", null)!!.name)
+        assertNull(SpotifyPage.songs("""{"list":{},"songs":[]}""", null))
+        assertNull(SpotifyPage.songs("not json", null))
+    }
+
+    @Test
+    fun readingStopsWhenThePageHasGivenAllItHas() {
+        var now = 0L
+        fun status(lists: Int = 0, list: String? = null, got: Int = 0, total: Int = -1, end: Boolean = false, wall: Boolean = false, signedIn: Boolean = true) =
+            SpotifyStatus("/", signedIn, wall, lists, list, got, total, end, "raw")
+        fun SpotifyWatch.after(ms: Long, s: SpotifyStatus?, list: String? = null): SpotifyWatch.Verdict {
+            now += ms
+            return if (list == null) library(s) else tracks(s, list)
+        }
+
+        // The library: lists keep arriving while the page is scrolled; done once the end brings nothing new.
+        var watch = SpotifyWatch { now }
+        assertEquals(SpotifyWatch.Verdict.Wait, watch.after(600, null))
+        assertEquals(SpotifyWatch.Verdict.Wait, watch.after(600, status(lists = 50)))
+        assertEquals(SpotifyWatch.Verdict.Wait, watch.after(600, status(lists = 80, end = true)))
+        repeat(3) { assertEquals(SpotifyWatch.Verdict.Wait, watch.after(600, status(lists = 80, end = true))) }
+        assertEquals(SpotifyWatch.Verdict.Done, watch.after(600, status(lists = 80, end = true)))
+
+        // A page that offers to log in is not signed in any more.
+        watch = SpotifyWatch { now }
+        assertEquals(SpotifyWatch.Verdict.Wait, watch.after(3000, status(wall = true, signedIn = false)))
+        assertEquals(SpotifyWatch.Verdict.SignedOut, watch.after(6000, status(wall = true, signedIn = false)))
+
+        // A page that never names a list is a failure, not an endless wait.
+        watch = SpotifyWatch { now }
+        assertEquals(SpotifyWatch.Verdict.Wait, watch.after(20_000, status()))
+        assertEquals(SpotifyWatch.Verdict.Failed, watch.after(6_000, status()))
+
+        // Songs: done at the number the page named, even while the old page still reports at first.
+        watch = SpotifyWatch { now }
+        assertEquals(SpotifyWatch.Verdict.Wait, watch.after(600, status(list = "other", got = 9, total = 9), "abc"))
+        assertEquals(SpotifyWatch.Verdict.Wait, watch.after(600, status(list = "abc", got = 50, total = 120), "abc"))
+        assertEquals(SpotifyWatch.Verdict.Done, watch.after(600, status(list = "abc", got = 120, total = 120), "abc"))
+
+        // Rows that never become songs: done when the end of the page brings nothing more.
+        watch = SpotifyWatch { now }
+        assertEquals(SpotifyWatch.Verdict.Wait, watch.after(600, status(list = "abc", got = 118, total = 120, end = true), "abc"))
+        repeat(7) { assertEquals(SpotifyWatch.Verdict.Wait, watch.after(600, status(list = "abc", got = 118, total = 120, end = true), "abc")) }
+        assertEquals(SpotifyWatch.Verdict.Done, watch.after(600, status(list = "abc", got = 118, total = 120, end = true), "abc"))
+
+        // Very long lists are read up to the most that is taken over.
+        watch = SpotifyWatch { now }
+        assertEquals(SpotifyWatch.Verdict.Done, watch.after(600, status(list = "abc", got = SpotifyPage.MOST, total = 5000), "abc"))
+
+        // A list whose page never shows a song fails after a while.
+        watch = SpotifyWatch { now }
+        repeat(40) { assertEquals(SpotifyWatch.Verdict.Wait, watch.after(600, status(list = "abc"), "abc")) }
+        assertEquals(SpotifyWatch.Verdict.Failed, watch.after(600, status(list = "abc"), "abc"))
+    }
+
+    @Test
+    fun theReportOfThePageIsUnderstood() {
+        val s = SpotifyPage.status(
+            """{"path":"/playlist/abc","me":false,"signedIn":true,"wall":false,"lists":12,"libraryTotal":40,"list":"abc","got":25,"total":150,"end":false,"heard":9,"kinds":"playlistV2"}"""
+        )!!
+        assertTrue(s.signedIn && !s.wall && !s.end)
+        assertEquals(listOf(12, 25, 150), listOf(s.lists, s.got, s.total))
+        assertEquals("abc", s.list)
+        assertNull(SpotifyPage.status("null"))
+        assertNull(SpotifyPage.status(null))
     }
 
     // endregion

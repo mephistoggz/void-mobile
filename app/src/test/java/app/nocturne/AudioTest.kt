@@ -275,10 +275,46 @@ class AudioTest {
         val first = drain(p)
         // The new song is silent here, so what is heard is the old one fading out.
         assertTrue(first.isNotEmpty() && first[0] in 5800..6000 && first.last() < first[0])
-        // The very last song is played to its end.
+        // The very last song is played to its end: the player says that nothing follows.
+        p.last = true
         p.queueEndOfStream()
         assertTrue(drain(p).isNotEmpty())
         assertTrue(p.isEnded)
+    }
+
+    @Test fun anOutputSetUpTwiceAtASongChangeStillBlends() {
+        // What a Redmi on Android 16 does between two songs, taken from its own report: the output is
+        // configured, ended and flushed, a first sliver of the new song arrives, and then it is
+        // configured, ended and flushed again, and ended once more with nothing announced.
+        val blend = Blend().apply { seconds = 1 }
+        val p = BlendProcessor(blend)
+        p.configure(format)
+        p.flush()
+        repeat(50) { p.queueInput(bytes(9600, 6000)); drain(p) }
+        p.configure(format)
+        p.queueEndOfStream()
+        p.flush()
+        assertTrue(blend.blending)
+        p.queueInput(bytes(960, 0))
+        val sliver = drain(p)
+        p.configure(format)
+        p.queueEndOfStream()
+        assertTrue(p.isEnded)
+        p.flush()
+        p.queueEndOfStream()
+        p.flush()
+        assertTrue("the old song is still there to be faded out", blend.blending)
+        var heard = sliver.toList()
+        repeat(12) { p.queueInput(bytes(9600, 0)); heard = heard + drain(p).toList() }
+        // The new song is silent, so all that is heard is the old one going down over its second.
+        assertTrue(heard.first() in 5800..6000)
+        assertTrue(heard.zipWithNext().all { (a, b) -> b <= a })
+        assertTrue(heard.last() < 4500)
+        assertFalse(blend.blending)
+        // The very last song still plays to its end when the player says nothing follows.
+        p.last = true
+        p.queueEndOfStream()
+        assertTrue(drain(p).isNotEmpty() && p.isEnded)
     }
 
     @Test fun aSeekRightAfterTheNextSongStartedDropsTheOldOne() {

@@ -3,6 +3,8 @@ package app.nocturne.playback
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.media.AudioFormat
+import android.media.AudioTrack
 import android.graphics.drawable.BitmapDrawable
 import android.net.Uri
 import android.os.Bundle
@@ -19,6 +21,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
@@ -42,6 +45,8 @@ import app.nocturne.audio.Blend
 import app.nocturne.audio.BlendProcessor
 import app.nocturne.audio.Equalizer
 import app.nocturne.audio.Leveler
+import app.nocturne.audio.MixNote
+import app.nocturne.audio.MixSink
 import app.nocturne.audio.ToneProcessor
 import app.nocturne.audio.VoiceHint
 import app.nocturne.net.Lyrics
@@ -70,6 +75,27 @@ import java.io.File
 import java.io.IOException
 
 const val SCHEME = "nocturne"
+
+/**
+ * Where the sound of a song comes from: its own address stands for "whatever plays this song now",
+ * which is the downloaded copy when there is one and a fresh address from YouTube otherwise.
+ */
+@OptIn(UnstableApi::class)
+fun streamSource(app: NocturneApp): DataSource.Factory {
+    val upstream = DefaultDataSource.Factory(app, OkHttpDataSource.Factory(app.streamClient))
+    return ResolvingDataSource.Factory(upstream) { spec ->
+        val uri = spec.uri
+        if (uri.scheme != SCHEME) return@Factory spec
+        val id = uri.lastPathSegment ?: throw IOException("missing track id")
+        if (uri.host == "hls") {
+            spec.withUri(Uri.parse(Streams.hls(id) ?: throw IOException("no segmented stream")))
+        } else {
+            // A downloaded copy always wins, so saved songs play without a connection.
+            val file = app.downloads.fileFor(id)
+            if (file != null) spec.withUri(Uri.fromFile(file)) else spec.withUri(Uri.parse(Streams.resolve(id).url))
+        }
+    }
+}
 
 fun playUri(id: String, file: String?): Uri = file?.let(Uri::parse) ?: Uri.parse("$SCHEME://track/$id")
 
@@ -120,6 +146,7 @@ class PlaybackService : MediaLibraryService() {
     private val equalizer = Equalizer()
     private val leveler = Leveler()
     private val blend = Blend()
+    @Volatile private var loudness = 1f
     private var coverJob: Job? = null
     /** Songs a car or the assistant was last shown as search results, to play one by its id alone. */
     private val found = HashMap<String, Track>()
@@ -140,45 +167,100 @@ class PlaybackService : MediaLibraryService() {
     private var heardMs = 0L
     private var heardCounted = false
 
-    // Smart transitions: which song's position the reported one belongs to, and where the singing is.
-    private var shownEpoch = 0
+    // Smart transitions: where the singing is.
     private val voices = HashMap<String, Pair<Double, Double>?>()
     private var hintJob: Job? = null
     private var hintFor = ""
 
-    /** The sound of a song that was mixed in runs a little behind what the player counts; this is by how much. */
-    private fun lead(): Long = if (shownEpoch == blend.epoch) blend.leadMs else blend.priorLeadMs
-
-    /** The player as the rest of the phone sees it, with positions that match what is heard. */
+    /**
+     * The player as the rest of the phone sees it. A jump to another song while one is playing is
+     * announced to the blend first, so the song that is left gets a short way out instead of a cut.
+     */
     private inner class Audible(player: Player) : ForwardingPlayer(player) {
-        override fun getCurrentPosition(): Long = (super.getCurrentPosition() - lead()).coerceAtLeast(0)
-        override fun getContentPosition(): Long = (super.getContentPosition() - lead()).coerceAtLeast(0)
+        private fun leaving() {
+            val prefs = app.settings.value
+            if (prefs.crossfade > 0 && wrappedPlayer.isPlaying) blend.arm()
+        }
+
+        override fun seekToNext() { leaving(); super.seekToNext() }
+        override fun seekToNextMediaItem() { leaving(); super.seekToNextMediaItem() }
+        override fun seekToPrevious() { leaving(); super.seekToPrevious() }
+        override fun seekToPreviousMediaItem() { leaving(); super.seekToPreviousMediaItem() }
+        override fun seekToDefaultPosition(mediaItemIndex: Int) { leaving(); super.seekToDefaultPosition(mediaItemIndex) }
+
+        override fun seekTo(mediaItemIndex: Int, positionMs: Long) {
+            if (mediaItemIndex != wrappedPlayer.currentMediaItemIndex) leaving()
+            super.seekTo(mediaItemIndex, positionMs)
+        }
+
+        override fun setMediaItems(mediaItems: MutableList<MediaItem>, startIndex: Int, startPositionMs: Long) {
+            leaving()
+            super.setMediaItems(mediaItems, startIndex, startPositionMs)
+        }
+
+        override fun setMediaItems(mediaItems: MutableList<MediaItem>, resetPosition: Boolean) {
+            leaving()
+            super.setMediaItems(mediaItems, resetPosition)
+        }
+
+        override fun setMediaItems(mediaItems: MutableList<MediaItem>) {
+            leaving()
+            super.setMediaItems(mediaItems)
+        }
+    }
+
+    /** Plays the last breath of a song the listener jumped away from, beside the player. */
+    private fun playAside(samples: ShortArray, rate: Int, channels: Int) {
+        runCatching {
+            val track = AudioTrack.Builder()
+                .setAudioAttributes(
+                    android.media.AudioAttributes.Builder()
+                        .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build()
+                )
+                .setAudioFormat(
+                    AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(rate)
+                        .setChannelMask(if (channels == 1) AudioFormat.CHANNEL_OUT_MONO else AudioFormat.CHANNEL_OUT_STEREO).build()
+                )
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .setBufferSizeInBytes(samples.size * 2)
+                .build()
+            track.write(samples, 0, samples.size)
+            track.setVolume(loudness)
+            track.play()
+            handler.postDelayed({ runCatching { track.release() } }, samples.size * 1000L / (rate * channels) + 500)
+        }
+    }
+
+    /** A smart transition has started: say so to whoever shows it, and keep it in the list of recent ones. */
+    private fun noteMix(note: MixNote) {
+        handler.post {
+            val from = player.currentMediaItem?.toTrack()?.title.orEmpty()
+            val to = player.nextMediaItemIndex.takeIf { it != C.INDEX_UNSET }?.let { player.getMediaItemAt(it).toTrack().title }.orEmpty()
+            val event = MixEvent(note, from, to, System.currentTimeMillis())
+            MixMonitor.started(event)
+            handler.postDelayed({ MixMonitor.over(event) }, ((note.overlap + 3) * 1000).toLong())
+        }
     }
 
     override fun onCreate() {
         super.onCreate()
-        val upstream = DefaultDataSource.Factory(this, OkHttpDataSource.Factory(app.streamClient))
-        val resolving = ResolvingDataSource.Factory(upstream) { spec ->
-            val uri = spec.uri
-            if (uri.scheme != SCHEME) return@Factory spec
-            val id = uri.lastPathSegment ?: throw IOException("missing track id")
-            if (uri.host == "hls") {
-                spec.withUri(Uri.parse(Streams.hls(id) ?: throw IOException("no segmented stream")))
-            } else {
-                // A downloaded copy always wins, so saved songs play without a connection.
-                val file = app.downloads.fileFor(id)
-                if (file != null) spec.withUri(Uri.fromFile(file)) else spec.withUri(Uri.parse(Streams.resolve(id).url))
-            }
-        }
+        val resolving = streamSource(app)
         // The sound passes through the equalizer, the leveler and the crossfade on its way out.
         val renderers = object : DefaultRenderersFactory(this) {
             override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
-                DefaultAudioSink.Builder(context)
-                    .setEnableFloatOutput(false)
-                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                    .setAudioProcessors(arrayOf(ToneProcessor(equalizer, leveler), BlendProcessor(blend)))
-                    .build()
+                BlendProcessor(blend).let { mixer ->
+                    MixSink(
+                        DefaultAudioSink.Builder(context)
+                            .setEnableFloatOutput(false)
+                            .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                            .setAudioProcessors(arrayOf(ToneProcessor(equalizer, leveler), mixer))
+                            .build(),
+                        mixer, ::playAside,
+                    )
+                }
         }
+        blend.onMix = ::noteMix
         applySound(app.settings.value)
         player = ExoPlayer.Builder(this, renderers)
             .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(resolving))
@@ -277,7 +359,10 @@ class PlaybackService : MediaLibraryService() {
     /** Carries out the sleep timer: a slow fade at the end of the time, or a stop when the song is over. */
     private suspend fun sleep(wanted: Sleep?) {
         player.volume = 1f
+        loudness = 1f
         player.pauseAtEndOfMediaItems = wanted?.endOfSong == true
+        // A song the music is to stop after ends whole, with nothing of the next one in it.
+        blend.mixNext = wanted?.endOfSong != true
         if (wanted == null || wanted.endOfSong) return
         val timer = app.sleep
         delay((timer.remaining(wanted) - SleepTimer.FADE_MS).coerceAtLeast(0))
@@ -285,10 +370,12 @@ class PlaybackService : MediaLibraryService() {
             val left = timer.remaining(wanted)
             if (left <= 0) break
             player.volume = SleepTimer.volume(left)
+            loudness = player.volume
             delay(100)
         }
         player.pause()
         player.volume = 1f
+        loudness = 1f
         timer.cancel()
     }
 
@@ -470,8 +557,6 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-            // From here on the position belongs to the song that was just mixed in.
-            shownEpoch = blend.epoch
             turnListening()
             hintVoices()
             session?.setCustomLayout(buttons())
@@ -585,7 +670,7 @@ class PlaybackService : MediaLibraryService() {
             val saved = SavedQueue(
                 tracks = (from until to).map { player.getMediaItemAt(it).toTrack() },
                 index = (player.currentMediaItemIndex - from).coerceAtLeast(0),
-                position = (player.currentPosition - lead()).coerceAtLeast(0),
+                position = player.currentPosition.coerceAtLeast(0),
             )
             val text = json.encodeToString(SavedQueue.serializer(), saved)
             if (now) queueFile.writeText(text) else scope.launch(Dispatchers.IO) { runCatching { queueFile.writeText(text) } }

@@ -22,11 +22,16 @@ data class AccountState(
     val problem: Issue.Kind? = null,
     /** The libraries to choose from, while the user is being asked which one to sync with. */
     val choices: List<Identity>? = null,
-    /** True while the list of libraries is being fetched because the user asked for it. */
+    /** True while the list of libraries is being fetched, right after sign-in or because the user asked. */
     val asking: Boolean = false,
     /** Set when the user asked to switch but this sign-in has only the one library. */
     val onlyOne: Boolean = false,
-)
+    /** The list of libraries could not be fetched; holds what went wrong, in a form that can be passed on. */
+    val askFailed: String? = null,
+) {
+    /** The account question is on screen in one of its forms. */
+    val questioning: Boolean get() = asking || choices != null || askFailed != null
+}
 
 /**
  * Account pairing without an API key: the user signs in to YouTube Music once in an in-app page,
@@ -37,6 +42,11 @@ class Account(
     private val library: Library,
     private val settings: Settings,
     private val scope: CoroutineScope,
+    /**
+     * A second way to the list of libraries: the same question put from inside the signed-in
+     * YouTube Music page, which answers with the raw reply or null.
+     */
+    private val page: (suspend () -> String?)? = null,
 ) {
     private val _state = MutableStateFlow(AccountState())
     val state: StateFlow<AccountState> get() = _state
@@ -70,57 +80,105 @@ class Account(
         api.page = null
         api.authUser = 0
         settings.update { it.copy(signedIn = true, cookie = credentials.cookie, accountPage = "", accountUser = 0, accountName = "") }
-        _state.value = AccountState(signedIn = true)
+        _state.value = AccountState(signedIn = true, asking = true)
         startSchedule()
-        // One address can hold several libraries. With more than one, nothing is pulled until the
-        // user has said which, so the wrong one's likes never land in the favourites.
-        scope.launch {
-            val found = runCatching { withContext(Dispatchers.IO) { api.identities() } }.getOrDefault(emptyList())
-            if (!_state.value.signedIn) return@launch
-            if (found.size > 1) _state.update { it.copy(choices = found) } else {
-                found.singleOrNull()?.let { one -> settings.update { it.copy(accountName = one.name) } }
-                sync()
-            }
-        }
+        ask(afterSignIn = true)
         return true
     }
 
     /** Fetches the libraries of this sign-in so the user can switch to another one. */
     fun askIdentities() {
         if (!signedIn || _state.value.asking) return
-        _state.update { it.copy(asking = true, onlyOne = false, problem = null) }
+        _state.update { it.copy(asking = true, onlyOne = false, askFailed = null, problem = null) }
+        ask(afterSignIn = false)
+    }
+
+    /** Puts the question again after it could not be fetched. */
+    fun askAgain() {
+        if (!signedIn || _state.value.asking) return
+        _state.update { it.copy(asking = true, askFailed = null) }
+        ask(afterSignIn = first)
+    }
+
+    /** True until a library has been settled on for this sign-in. */
+    private val first: Boolean get() = settings.value.accountName.isEmpty() && library.data.accountSync == null
+
+    /**
+     * One address can hold several libraries. Right after sign-in nothing is pulled until the user has
+     * said which, so the wrong one's likes never land in the favourites.
+     */
+    private fun ask(afterSignIn: Boolean) {
         scope.launch {
             val found = try {
-                withContext(Dispatchers.IO) { api.identities() }
+                identities()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(asking = false, problem = (e as? Issue)?.kind ?: Issue.Kind.Browse) }
+                if (_state.value.signedIn) _state.update { it.copy(asking = false, askFailed = e.message ?: e.javaClass.simpleName) }
                 return@launch
             }
-            if (found.size > 1) _state.update { it.copy(asking = false, choices = found) }
-            else _state.update { it.copy(asking = false, onlyOne = true) }
+            if (!_state.value.signedIn) return@launch
+            when {
+                found.size > 1 -> _state.update { it.copy(asking = false, choices = found) }
+                afterSignIn -> {
+                    _state.update { it.copy(asking = false) }
+                    found.singleOrNull()?.let { one -> settings.update { it.copy(accountName = one.name) } }
+                    sync()
+                }
+                else -> _state.update { it.copy(asking = false, onlyOne = true) }
+            }
         }
+    }
+
+    /** The libraries, asked directly first and from inside the signed-in page when that brings nothing. */
+    private suspend fun identities(): List<Identity> {
+        val notes = ArrayList<String>()
+        try {
+            for ((how, ask) in Innertube.ACCOUNT_ASKS) {
+                val reply = withContext(Dispatchers.IO) { api.accounts(ask) }
+                Innertube.identities(reply).takeIf { it.isNotEmpty() }?.let { return it }
+                notes += "direct $how " + Innertube.taken(reply) + Innertube.shape(reply)
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            notes += "direct " + if (e is Issue) e.kind.name + (if (e.code != 0) " " + e.code else "") else e.javaClass.simpleName
+        }
+        val answer = page?.let { ask -> runCatching { ask() }.getOrNull() }
+        if (answer == null) notes += "page none" else {
+            val (found, said) = Innertube.pageIdentities(answer)
+            if (found.isNotEmpty()) return found
+            notes += said
+        }
+        // What each way got, by the names of its fields only: it says why, and holds nothing personal.
+        throw java.io.IOException(("accounts_list " + notes.joinToString("; ")).take(2400))
     }
 
     /** The library requests are made as right now, matched against [AccountState.choices]. */
     fun isCurrent(identity: Identity): Boolean = identity.page == api.page && identity.user == api.authUser
 
-    /** Syncs with [identity] from now on. Null closes the question and keeps what was in use. */
+    /** Whether [identity] gets the tick: what YouTube has selected before a choice was made here, what is in use after. */
+    fun marked(identity: Identity): Boolean = if (first) identity.selected else isCurrent(identity)
+
+    /**
+     * Syncs with [identity] from now on. Null closes the question: the first time that settles on the
+     * one YouTube itself has selected, later it keeps what was in use.
+     */
     fun choose(identity: Identity?) {
-        val first = settings.value.accountName.isEmpty() && library.data.accountSync == null
-        _state.update { it.copy(choices = null) }
+        val first = first
+        val wanted = identity ?: if (first) _state.value.choices?.firstOrNull { it.selected } else null
+        _state.update { it.copy(choices = null, askFailed = null, asking = false) }
         if (!signedIn) return
-        if (identity == null || (isCurrent(identity) && !first)) {
+        if (wanted == null || (isCurrent(wanted) && !first)) {
             // Declining the very first question still has to start the sync, with the default library.
             if (first) sync()
             return
         }
-        val changed = !isCurrent(identity)
+        val changed = !isCurrent(wanted)
         work?.cancel()
-        api.page = identity.page
-        api.authUser = identity.user
-        settings.update { it.copy(accountPage = identity.page.orEmpty(), accountUser = identity.user, accountName = identity.name) }
+        api.page = wanted.page
+        api.authUser = wanted.user
+        settings.update { it.copy(accountPage = wanted.page.orEmpty(), accountUser = wanted.user, accountName = wanted.name) }
         created.clear()
         removed.clear()
         // The other library's playlists are not this one's: they go until the pull brings the right ones.
@@ -137,7 +195,7 @@ class Account(
     fun clearOnlyOne() = _state.update { it.copy(onlyOne = false) }
 
     /** Shows the question with [choices] as they are, for pictures of the screen. */
-    fun preview(choices: List<Identity>?) = _state.update { it.copy(choices = choices) }
+    fun preview(choices: List<Identity>?, failed: String? = null) = _state.update { it.copy(choices = choices, askFailed = failed) }
 
     fun signOut() {
         schedule?.cancel()

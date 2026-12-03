@@ -39,6 +39,7 @@ import app.nocturne.net.ForeignSong
 import app.nocturne.net.Lists
 import app.nocturne.net.Match
 import app.nocturne.net.Spotify
+import app.nocturne.net.SpotifyPlaylist
 import app.nocturne.data.Span
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -71,6 +72,7 @@ sealed interface Screen {
     data object SignIn : Screen { override val key = "signin" }
     data object Equalizer : Screen { override val key = "equalizer" }
     data object Import : Screen { override val key = "import" }
+    data object Spotify : Screen { override val key = "spotify" }
 }
 
 /** Where bringing a list in from elsewhere stands. */
@@ -375,6 +377,19 @@ class AppModel(val app: NocturneApp) : ViewModel() {
                 ImportState.Failed((e as? Issue)?.kind ?: Issue.Kind.Browse)
             }
         }
+    }
+
+    /** The signed-in Spotify library as it was last read, kept so that coming back to it shows it at once. */
+    var spotifyLists by mutableStateOf<List<SpotifyPlaylist>>(emptyList())
+    /** Shows the Spotify library from [spotifyLists] without a page behind it, for pictures of the screen. */
+    var spotifyPreview = false
+
+    /** A list read from the signed-in Spotify page: back on the import page it waits to be brought over. */
+    fun foundImport(list: ForeignList) {
+        importJob?.cancel()
+        importLink = ""
+        importState = ImportState.Found(list)
+        if (screen == Screen.Spotify) back()
     }
 
     /** A list exported to a file: CSV from an export tool, or plain "Artist - Song" lines. */

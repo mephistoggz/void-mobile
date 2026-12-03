@@ -27,7 +27,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.coroutineContext
 
 /** A failure the screens can explain in the user's language. */
-class Issue(val kind: Kind, cause: Throwable? = null) : IOException(kind.name, cause) {
+class Issue(val kind: Kind, cause: Throwable? = null, val code: Int = 0) : IOException(kind.name, cause) {
     enum class Kind { Search, Browse, Write, SignedOut, NoAccountLists, Offline, Stream }
 }
 
@@ -69,6 +69,11 @@ data class Identity(
     /** Which of the signed-in Google accounts this belongs to, counted from 0. */
     val user: Int,
     val selected: Boolean,
+    /** The channel's @name, when it has one. */
+    val handle: String = "",
+    /** Name and address of the Google account this hangs off, as its own account page heads the list. */
+    val owner: String = "",
+    val email: String = "",
 ) {
     val key: String get() = "$user:${page ?: ""}"
 }
@@ -133,7 +138,7 @@ class Innertube(
             }
             try {
                 http.newCall(request).execute().use { response ->
-                    if (response.code != 200) throw Issue(kind)
+                    if (response.code != 200) throw Issue(kind, code = response.code)
                     parser.parseToJsonElement(response.body?.string() ?: throw Issue(kind))
                 }
             } catch (e: Issue) {
@@ -394,15 +399,14 @@ class Innertube(
      * channel and any brand accounts. Asked as the owner, so the answer does not depend on the choice.
      */
     suspend fun identities(): List<Identity> {
+        for (ask in ACCOUNT_ASKS) identities(accounts(ask.second)).takeIf { it.isNotEmpty() }?.let { return it }
+        return emptyList()
+    }
+
+    /** The raw answer to one spelling of "which accounts does this sign-in have" (see [ACCOUNT_ASKS]). */
+    suspend fun accounts(ask: JsonObject): JsonElement {
         if (credentials == null) throw Issue(Issue.Kind.SignedOut)
-        val json = call(
-            buildJsonObject {
-                put("requestType", "ACCOUNTS_LIST_REQUEST_TYPE_CHANNEL_SWITCHER")
-                put("callCircumstance", "SWITCHING_USERS_FULL")
-            },
-            path = "account/accounts_list", asOwner = true,
-        )
-        return identities(json)
+        return call(ask, path = "account/accounts_list", asOwner = true)
     }
 
     /** Every playlist in the signed-in library (including Liked Music) with its tracks. */
@@ -470,10 +474,13 @@ class Innertube(
         private val AUTH_USER = Regex("[?&]authuser=(\\d{1,2})")
         private val PAGE_IN_LINK = Regex("[?&]pageid=(\\d{5,40})")
 
-        /** Collects the accounts of an account-switcher answer wherever they sit. */
+        /**
+         * Collects the accounts of an account-switcher answer wherever they sit. Each Google account
+         * signed in comes as a section with its name and address on top and its channels under it.
+         */
         fun identities(json: JsonElement): List<Identity> {
             val found = ArrayList<Identity>()
-            fun visit(node: JsonElement?) {
+            fun visit(node: JsonElement?, owner: String, email: String) {
                 when (node) {
                     is JsonObject -> {
                         val item = (node["accountItem"] ?: node["accountItemRenderer"]) as? JsonObject
@@ -489,16 +496,113 @@ class Innertube(
                                     page = page?.takeIf { PAGE_ID.matches(it) },
                                     user = AUTH_USER.find(link)?.groupValues?.get(1)?.toIntOrNull() ?: 0,
                                     selected = (item["isSelected"] as? JsonPrimitive)?.content == "true",
+                                    handle = text(item["channelHandle"]).orEmpty(),
+                                    owner = owner,
+                                    email = email,
                                 )
                             }
-                        } else node.values.forEach { visit(it) }
+                        } else {
+                            val head = (node["header"] as? JsonObject)?.get("googleAccountHeaderRenderer") as? JsonObject
+                            if (head != null) {
+                                val person = text(head["name"]).orEmpty()
+                                val address = text(head["email"]).orEmpty()
+                                node.values.forEach { visit(it, person, address) }
+                            } else node.values.forEach { visit(it, owner, email) }
+                        }
                     }
-                    is JsonArray -> node.forEach { visit(it) }
+                    is JsonArray -> node.forEach { visit(it, owner, email) }
                     else -> {}
                 }
             }
-            visit(json)
+            visit(json, "", "")
             return found.distinctBy { it.key }
+        }
+
+        /**
+         * The two ways the accounts are asked for: as YouTube Music's own "Switch account" entry does
+         * it, and as the channel switcher of YouTube does.
+         */
+        val ACCOUNT_ASKS: List<Pair<String, JsonObject>> = listOf(
+            "menu" to buildJsonObject { put("hack", true) },
+            "switcher" to buildJsonObject {
+                put("requestType", "ACCOUNTS_LIST_REQUEST_TYPE_CHANNEL_SWITCHER")
+                put("callCircumstance", "SWITCHING_USERS_FULL")
+            },
+        )
+        private val UNTOLD = setOf("responseContext", "trackingParams", "clickTrackingParams")
+
+        /** Whether YouTube took the request that got this answer as signed in: "in=1", "in=0", or nothing when it does not say. */
+        fun taken(json: JsonElement?): String {
+            val services = ((json as? JsonObject)?.get("responseContext") as? JsonObject)?.get("serviceTrackingParams") as? JsonArray
+            for (service in services.orEmpty()) {
+                for (param in ((service as? JsonObject)?.get("params") as? JsonArray).orEmpty()) {
+                    val d = param as? JsonObject ?: continue
+                    if (string(d["key"]) == "logged_in") return "in=" + string(d["value"]).orEmpty() + " "
+                }
+            }
+            return ""
+        }
+
+        /**
+         * How an answer is built, without anything it says: the names of its fields, nested, with the
+         * first item standing for a list. Enough to see why an answer was not understood, and safe to copy.
+         */
+        fun shape(json: JsonElement?, limit: Int = 420): String {
+            val out = StringBuilder()
+            fun visit(node: JsonElement?, depth: Int) {
+                if (out.length > limit) return
+                when (node) {
+                    is JsonObject -> {
+                        out.append('{')
+                        var first = true
+                        for ((key, value) in node) {
+                            if (key in UNTOLD) continue
+                            if (!first) out.append(',')
+                            first = false
+                            out.append(key)
+                            if (depth < 12 && (value is JsonObject || value is JsonArray)) visit(value, depth + 1)
+                        }
+                        out.append('}')
+                    }
+                    is JsonArray -> {
+                        out.append('[')
+                        node.firstOrNull()?.let { visit(it, depth + 1) }
+                        if (node.size > 1) out.append('x').append(node.size)
+                        out.append(']')
+                    }
+                    else -> {}
+                }
+            }
+            visit(json, 0)
+            return if (out.length > limit) out.take(limit).toString() + "…" else out.toString()
+        }
+
+        /**
+         * The accounts in what the signed-in page brought back (`assets/accounts.js`): several tries,
+         * the first that names anybody wins. With nobody named, the second value says what each try got.
+         */
+        fun pageIdentities(answer: String): Pair<List<Identity>, List<String>> {
+            val notes = ArrayList<String>()
+            val whole = runCatching { parser.parseToJsonElement(answer) }.getOrNull()
+            val tries = (whole as? JsonObject)?.get("tries") as? JsonArray
+            if (tries == null) {
+                // A single answer, as it is.
+                val found = whole?.let { identities(it) }.orEmpty()
+                if (found.isEmpty()) notes += "page " + if (whole != null) taken(whole) + shape(whole) else answer.take(80).replace(Regex("\\s+"), " ")
+                return found to notes
+            }
+            for (one in tries) {
+                val d = one as? JsonObject ?: continue
+                val how = string(d["how"]).orEmpty()
+                val status = (d["status"] as? JsonPrimitive)?.content.orEmpty()
+                val body = string(d["body"]).orEmpty()
+                val json = runCatching { parser.parseToJsonElement(body) }.getOrNull()
+                if (status == "200" && json != null) identities(json).takeIf { it.isNotEmpty() }?.let { return it to emptyList() }
+                // An answer that is not JSON is an error text or a page, and its start names nobody.
+                notes += "page $how $status " + if (json is JsonObject) taken(json) + shape(json) else body.take(80).replace(Regex("\\s+"), " ")
+            }
+            if (tries.isEmpty()) notes += "page asked nothing"
+            return emptyList<Identity>() to notes
         }
 
         fun authorization(sapisid: String, time: Long): String {
