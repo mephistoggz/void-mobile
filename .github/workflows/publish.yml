@@ -37,7 +37,7 @@ jobs:
           echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
       - name: Build production APK
         run: |
-          sdkmanager "build-tools;35.0.0" "platforms;android-35"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0" "platforms;android-35"
           ./gradlew --no-daemon :app:assembleRelease
       - name: Sign APK
         env:
