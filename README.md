@@ -40,8 +40,6 @@ Open a playlist and tap **Download all**. When the download finishes, open **Lib
 - **Control playback anywhere.** Use the lock screen, notification, home-screen widget or headset. Android Auto lets you browse, search and resume playback from the car.
 - **Wind down.** Set the sleep timer for 15–90 minutes or the end of the track. The volume fades before playback stops.
 - **Follow the lyrics.** Read synced lyrics from LRCLIB. Use the monochrome theme or let the colours follow the cover art. The interface supports English and Turkish.
-- **Choose a translation language.** Tap the language name in the lyrics view and search by name or code. Void defaults to the device language when available and remembers your choice. Open a UTF-8 LRC or TXT file from the translation menu. Select a folder to automatically look for files such as `Artist - Title.tr.lrc` or `Title.tr.txt` in that folder. Use the selected language code, e.g. `.de.lrc` for German. Match the original nonblank line count. Each LRC timestamp must unambiguously match the original within 0.8 seconds.
-- **Translate on device** is optional. Google ML Kit downloads language packs over Wi-Fi on first use. Translation runs locally, while fetching original lyrics from LRCLIB still needs internet access. A combined phrase appears beneath its first line. Clearing the saved translation leaves your source file intact.
 
 ![Equalizer curve, sound preferences and sleep timer](docs/readme/audio.jpg)
 
@@ -84,13 +82,11 @@ cd void-mobile
 ./gradlew :app:assembleRelease
 ```
 
-Add `-Parm64Only=true` to build a compact ARM64 APK. Use `./gradlew :app:assembleRelease -PtranslationPreview=true` for a separate ARM64 preview installation with update checks disabled.
-
 The APK is written to `app/build/outputs/apk/release/app-release.apk`. Add `-Plive` to the test command to exercise network services. To generate screenshots, add `-Pshots --tests '*ScreensTest*'`.
 
-For signed releases, put the keystore in `signing/` and configure `storeFile`, `storePassword`, `keyAlias` and `keyPassword` in `signing/signing.properties`. Without that file, the production build produces `app-release-unsigned.apk`. Updates must use the same signing key as the installed APK.
+For signed releases, put the keystore in `signing/` and configure `storeFile`, `storePassword`, `keyAlias` and `keyPassword` in `signing/signing.properties`. The build falls back to a debug key when that file is absent. Updates must use the same signing key as the installed APK.
 
-GitHub Actions publishes Void.apk and updates updates.json. Version 1.4.0 installs separately from 1.3.0. Keep your previous app until you have checked your library.
+Publish the APK as `Void.apk` and update [version.json](version.json) for the in-app update check. To reach users of 1.2.0, also update the [original update manifest](https://github.com/mephistoggz/void-music/blob/main/android/version.json).
 
 </details>
 

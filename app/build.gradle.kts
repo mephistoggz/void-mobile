@@ -11,24 +11,20 @@ plugins {
 val signingFile = rootProject.file("signing/signing.properties")
 val signingProps = Properties().apply { if (signingFile.exists()) signingFile.inputStream().use { load(it) } }
 
-val translationPreview = providers.gradleProperty("translationPreview").orNull == "true"
-val arm64Only = translationPreview || providers.gradleProperty("arm64Only").orNull == "true"
-
 android {
     namespace = "app.nocturne"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = if (translationPreview) "app.nocturne.translationpreview" else "app.mephware.voidmusic"
-        if (arm64Only) ndk.abiFilters.add("arm64-v8a")
+        applicationId = "app.nocturne"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10
-        versionName = if (translationPreview) "1.4.0-preview.1" else "1.4.0"
+        versionCode = 9
+        versionName = "1.3.0"
         // Where the app looks for a newer version: a small file that names it and the address of its APK.
         buildConfigField(
             "String", "UPDATE_URL",
-            if (translationPreview) "\"\"" else "\"https://raw.githubusercontent.com/mephistoggz/void-mobile/main/updates.json\"",
+            "\"https://raw.githubusercontent.com/mephistoggz/void-mobile/main/version.json\"",
         )
     }
     signingConfigs {
@@ -46,7 +42,7 @@ android {
             // Shrinking only drops unused icons; see proguard-rules.pro.
             isMinifyEnabled = true
             proguardFiles("proguard-rules.pro")
-            signingConfig = if (translationPreview) signingConfigs.getByName("debug") else signingConfigs.findByName("release")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
     compileOptions {
@@ -57,7 +53,6 @@ android {
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true; buildConfig = true }
     packaging {
-        if (arm64Only) jniLibs.useLegacyPackaging = true
         resources.excludes += setOf("META-INF/{AL2.0,LGPL2.1}", "META-INF/DEPENDENCIES", "META-INF/*.kotlin_module")
     }
     testOptions {
@@ -84,9 +79,6 @@ tasks.withType<Test>().configureEach {
 }
 
 dependencies {
-    implementation("com.google.mlkit:translate:17.0.3")
-    implementation("com.google.mlkit:language-id:17.0.6")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
 
     val composeBom = platform("androidx.compose:compose-bom:2025.04.01")
