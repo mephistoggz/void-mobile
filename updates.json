@@ -1,0 +1,7 @@
+{
+  "version": "1.4.0",
+  "versionCode": 10,
+  "apk": "https://github.com/mephistoggz/void-mobile/releases/download/v1.4.0/Void.apk",
+  "notes": "Follow synced lyric translations and translate on device after downloading language packs.",
+  "notes_tr": "Şarkı sözlerinin çevirisini müzikle eş zamanlı takip et. Dilini seç ve dil paketlerini indirdikten sonra cihazında çeviri yap."
+}
