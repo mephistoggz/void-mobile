@@ -54,6 +54,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -413,27 +414,49 @@ private fun LyricsPane(track: Track, state: PlayerState, env: RowEnv) {
     val list = rememberLazyListState()
     val found = lines
     val active = if (found == null) null else Lyrics.current(found, position / 1000.0)
-    LaunchedEffect(active) {
-        if (active != null && !list.isScrollInProgress) list.animateScrollToItem((active - 2).coerceAtLeast(0))
-    }
     when {
         found == null -> Loading()
         found.isEmpty() -> EmptyNote(s.noLyrics)
-        else -> LazyColumn(state = list, contentPadding = PaddingValues(vertical = 24.dp), modifier = Modifier.fillMaxSize()) {
-            itemsIndexed(found, key = { _, line -> line.id }) { _, line ->
-                val on = line.time == null || line.id == active
-                Text(
-                    line.text,
-                    style = if (line.time == null) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall,
-                    color = when {
-                        line.time == null -> MaterialTheme.colorScheme.onSurface
-                        on -> MaterialTheme.colorScheme.primary
-                        else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                        .clickable(enabled = line.time != null) { line.time?.let { model.player.seek((it * 1000).toLong()) } }
-                        .padding(vertical = 9.dp, horizontal = 4.dp),
-                )
+        else -> key(track.id, found) {
+            Column(Modifier.fillMaxSize()) {
+                val translation = TranslationBar(track, found)
+                val rows = translation?.rows
+                val anchor = active?.let { index ->
+                    if (rows == null) index else (index downTo 0).firstOrNull { rows[it].isNotBlank() } ?: index
+                }
+                LaunchedEffect(active, translation) {
+                    if (anchor != null && !list.isScrollInProgress) {
+                        list.animateScrollToItem((anchor - if (rows == null) 2 else 1).coerceAtLeast(0))
+                    }
+                }
+                LazyColumn(state = list, contentPadding = PaddingValues(vertical = 12.dp), modifier = Modifier.weight(1f)) {
+                    itemsIndexed(found, key = { _, line -> line.id }) { index, line ->
+                        val on = line.time == null || line.id == active
+                        Column(
+                            Modifier.fillMaxWidth()
+                                .clickable(enabled = line.time != null) { line.time?.let { model.player.seek((it * 1000).toLong()) } }
+                                .padding(vertical = 9.dp, horizontal = 4.dp),
+                        ) {
+                            Text(
+                                line.text,
+                                style = if (line.time == null) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall,
+                                color = when {
+                                    line.time == null -> MaterialTheme.colorScheme.onSurface
+                                    on -> MaterialTheme.colorScheme.primary
+                                    else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                },
+                            )
+                            val translated = rows?.getOrNull(index)
+                            if (!translated.isNullOrBlank()) {
+                                Text(translated, Modifier.padding(top = 3.dp),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(
+                                        alpha = if (index == anchor || line.time == null) 0.89f else 0.50f),
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }

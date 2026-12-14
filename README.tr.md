@@ -40,6 +40,8 @@ YouTube Music listelerini Android telefonuna indir, çevrimdışı dinle. Arabay
 - **Çalmayı kontrol et.** Kilit ekranından, bildirimden, ana ekran aracından veya kulaklığından oynatmayı yönet. Android Auto ile arabadan arşive göz at, şarkı ara ve kaldığın yerden devam et.
 - **Uyku zamanlayıcısı kur.** 15–90 dakika arasından bir süre seç veya şarkının sonunda durdur. Ses, durmadan önce yavaşça kısılır.
 - **Sözleri takip et.** LRCLIB’den gelen sözler müzikle birlikte ilerler. Siyah-beyaz temayı kullan veya renkleri albüm kapağına uyarla. Arayüz Türkçe ve İngilizceyi destekler.
+- **Çeviri dilini seç.** Söz ekranındaki dil adına dokun. Dil adıyla veya koduyla arama yapabilirsin. Void ilk açılışta destekleniyorsa cihaz dilini kullanır ve son seçimini hatırlar. Çeviri menüsünden seçtiğin dilde bir LRC veya TXT dosyası aç. Bir klasör seçersen Void her parçada o klasörün içinde `Sanatçı - Şarkı.tr.lrc` veya `Şarkı.tr.txt` gibi dosyaları otomatik arar. Seçtiğin dile göre dosyadaki dil kodunu değiştir (örneğin Almanca için `.de.lrc`). UTF-8 kullan. Boş satırlar hariç satır sayısı orijinalle aynı olmalı. Zamanlı dosyalarda her satır en fazla 0,8 saniye sapmayla tek bir orijinal satıra karşılık gelmeli.
+- **Dosyan yoksa** menüden **Cihazda çevir** seçeneğine dokun. Google ML Kit ilk kullanımda gerekli dil paketlerini Wi-Fi ile indirir. Çeviri cihazda yapılır. Kaynak sözleri LRCLIB’den almak için yine internet gerekir. Birlikte çevrilen satırların çevirisi ilk satırın altında görünür. Kayıtlı çeviriyi silmek orijinal dosyayı etkilemez.
 
 ![Ekolayzer eğrisi, ses ayarları ve uyku zamanlayıcısı](docs/readme/audio.jpg)
 
@@ -82,11 +84,13 @@ cd void-mobile
 ./gradlew :app:assembleRelease
 ```
 
+Yalnızca ARM64 için sıkıştırılmış APK üretmek üzere derleme komutuna `-Parm64Only=true` ekle. Ayrı kurulan ARM64 deneme sürümü için `./gradlew :app:assembleRelease -PtranslationPreview=true` kullan. Bu pakette otomatik güncelleme kapalıdır.
+
 APK’nın kaydedildiği konum `app/build/outputs/apk/release/app-release.apk`. Ağ servislerini de sınamak için test komutuna `-Plive` ekle. Ekran görüntüsü almak için kullanacağın ek seçenekler `-Pshots --tests '*ScreensTest*'`.
 
-Sürüm imzalamak için anahtar deposunu `signing/` altına koy. `signing/signing.properties` içinde `storeFile`, `storePassword`, `keyAlias` ve `keyPassword` alanlarını tanımla. Bu dosya yoksa derleme hata ayıklama anahtarını kullanır. Kurulu APK’nın üzerine güncelleme yüklemek için aynı imza anahtarı gerekir.
+Sürüm imzalamak için anahtar deposunu `signing/` altına koy. `signing/signing.properties` içinde `storeFile`, `storePassword`, `keyAlias` ve `keyPassword` alanlarını tanımla. Bu dosya yoksa üretim derlemesi imzasız `app-release-unsigned.apk` oluşturur. Kurulu APK’nın üzerine güncelleme yüklemek için aynı imza anahtarı gerekir.
 
-APK’yı `Void.apk` adıyla yayımla ve uygulama içi güncelleme denetimi için [version.json](version.json) dosyasını güncelle. 1.2.0 kullanıcılarına ulaşmak için [eski güncelleme dosyasını](https://github.com/mephistoggz/void-music/blob/main/android/version.json) da güncelle.
+GitHub Actions, Void.apk dosyasını yayımlar ve updates.json dosyasını günceller. 1.4.0 ayrı kurulur. Yerel veriler otomatik aktarılmaz. Arşivini kontrol etmeden eski uygulamayı silme.
 
 </details>
 
@@ -100,3 +104,9 @@ Void Mobile [GPL-3.0](LICENSE) lisansıyla dağıtılır. Mac uygulamasından uy
 
 - [Mac için Void Music](https://github.com/mephistoggz/void-music/blob/main/README.tr.md)
 - [Void proje sitesi](https://mephistoggz.github.io/void-music/tr/)
+
+### GitHub üzerinden güncelleme yayımlama
+
+İlk kurulumda özel imza yedeğinin içeriğini GitHub Actions depo sırrı olarak `VOID_SIGNING_BUNDLE` adıyla kaydet. Yedeği Git'e ekleme. İlk yayından sonra `version.json` eski kullanıcıları yeni uygulamaya yönlendirir. Yeni uygulama `updates.json` adresini izler.
+
+Sonraki sürümler için `versionCode` ve `versionName` değerlerini artır. GitHub'da **Actions → Publish Void → Run workflow** yolunu izle. `main` dalını seç ve sürüm notlarını kontrol et. İş akışı imzayı ve cihaz uyumluluğunu denetler, APK'yı yayımlar, indirmeyi doğrular ve ardından güncelleme bilgisini kaydeder.

@@ -9,3 +9,4 @@ signing/
 *.jks
 *.keystore
 signing.properties
+VOID_SIGNING_BUNDLE*

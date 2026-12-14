@@ -1,0 +1,77 @@
+name: Publish Void
+on:
+  workflow_dispatch:
+    inputs:
+      notes_tr:
+        description: Türkçe sürüm notu
+        default: Şarkı sözlerinin çevirisini müzikle eş zamanlı takip et. Dilini seç ve dil paketlerini indirdikten sonra cihazında çeviri yap.
+        required: true
+      notes:
+        description: English release notes
+        default: Follow synced lyric translations and translate on device after downloading language packs.
+        required: true
+permissions:
+  contents: write
+concurrency: void-production
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Check signing configuration
+        env:
+          BUNDLE: ${{ secrets.VOID_SIGNING_BUNDLE }}
+        run: |
+          : "${BUNDLE:?Missing VOID_SIGNING_BUNDLE}"
+          echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
+      - name: Build production APK
+        run: |
+          sdkmanager "build-tools;35.0.0" "platforms;android-35"
+          ./gradlew --no-daemon :app:assembleRelease
+      - name: Sign APK
+        env:
+          BUNDLE: ${{ secrets.VOID_SIGNING_BUNDLE }}
+        run: |
+          umask 077
+          key=$(mktemp)
+          trap 'rm -f "$key"' EXIT
+          export PASS="${BUNDLE%%.*}"
+          echo "::add-mask::$PASS"
+          printf '%s' "${BUNDLE#*.}" | tr -d '[:space:]' | base64 --decode > "$key"
+          unset BUNDLE
+          apksigner sign --ks "$key" --ks-key-alias void --ks-pass env:PASS --key-pass env:PASS --out Void.apk app/build/outputs/apk/release/app-release-unsigned.apk
+      - name: Verify compatibility and prepare feed
+        env:
+          NOTES: ${{ inputs.notes }}
+          NOTES_TR: ${{ inputs.notes_tr }}
+        run: |
+          version=$(python3 tools/prepare_update.py Void.apk)
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Publish APK before announcing the update
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTES: ${{ inputs.notes }}
+          NOTES_TR: ${{ inputs.notes_tr }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          tag="v$VERSION"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            printf '%s\n\n%s\n' "$NOTES_TR" "$NOTES" > "$RUNNER_TEMP/notes"
+            gh release create "$tag" Void.apk --target "$GITHUB_SHA" --title "Void $VERSION" --notes-file "$RUNNER_TEMP/notes" --latest
+          fi
+          curl -fsSL --retry 4 --retry-all-errors "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/Void.apk" -o "$RUNNER_TEMP/check.apk"
+          cmp Void.apk "$RUNNER_TEMP/check.apk"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add version.json updates.json
+          git commit -m "Publish Void $VERSION to the in-app updater"
+          gh auth setup-git
+          git push origin HEAD:main
