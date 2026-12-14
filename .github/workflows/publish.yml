@@ -1,5 +1,8 @@
 name: Publish Void
 on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish.yml']
   workflow_dispatch:
     inputs:
       notes_tr:
@@ -15,7 +18,7 @@ permissions:
 concurrency: void-production
 jobs:
   publish:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Publish Void Music 1.4.0')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -50,16 +53,16 @@ jobs:
           apksigner sign --ks "$key" --ks-key-alias void --ks-pass env:PASS --key-pass env:PASS --out Void.apk app/build/outputs/apk/release/app-release-unsigned.apk
       - name: Verify compatibility and prepare feed
         env:
-          NOTES: ${{ inputs.notes }}
-          NOTES_TR: ${{ inputs.notes_tr }}
+          NOTES: ${{ inputs.notes || 'Follow synced lyric translations and translate on device after downloading language packs.' }}
+          NOTES_TR: ${{ inputs.notes_tr || 'Şarkı sözlerinin çevirisini müzikle eş zamanlı takip et. Dilini seç ve dil paketlerini indirdikten sonra cihazında çeviri yap.' }}
         run: |
           version=$(python3 tools/prepare_update.py Void.apk)
           echo "VERSION=$version" >> "$GITHUB_ENV"
       - name: Publish APK before announcing the update
         env:
           GH_TOKEN: ${{ github.token }}
-          NOTES: ${{ inputs.notes }}
-          NOTES_TR: ${{ inputs.notes_tr }}
+          NOTES: ${{ inputs.notes || 'Follow synced lyric translations and translate on device after downloading language packs.' }}
+          NOTES_TR: ${{ inputs.notes_tr || 'Şarkı sözlerinin çevirisini müzikle eş zamanlı takip et. Dilini seç ve dil paketlerini indirdikten sonra cihazında çeviri yap.' }}
         run: |
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
           tag="v$VERSION"
