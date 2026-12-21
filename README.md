@@ -6,7 +6,9 @@ Download YouTube Music playlists for offline listening on Android. Play them on 
 
 **[Download Void for Android](https://github.com/mephistoggz/void-mobile/releases/latest/download/Void.apk)**
 
-## Void 1.3.1
+## Void 1.4.0
+
+Swipe horizontally between tabs, open Explore from Home and use Flow in the bottom bar for audio, video or AMV previews. Tap once to pause, double-tap to like, or use the playlist icon to save the track. Optional online lyric translation sends lyrics to Google Translate when requested. Language packs and user API keys are not required. The unofficial web interface may change or rate limit requests.
 
 Swipe through 20-second song previews based on your listening history. Identify nearby music with an 8-second microphone sample. YouTube Music history syncs both ways by default when signed in. Manage it in Settings → Account.
 

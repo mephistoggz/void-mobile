@@ -154,6 +154,7 @@ fun TrackRow(
     onMenu: () -> Unit,
     modifier: Modifier = Modifier,
     handle: (@Composable () -> Unit)? = null,
+    quickAdd: Boolean = false,
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val current = env.currentId == track.id
@@ -196,7 +197,12 @@ fun TrackRow(
         }
         if (trailing != null) trailing() else {
             // A row that can be dragged gives the room the length took to its grip.
-            if (track.duration > 0 && handle == null) {
+            if (quickAdd) {
+                IconButton(onClick = { env.model.dialog = Dialog.AddTo(listOf(track)) }) {
+                    Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, LocalStrings.current.addToPlaylist,
+                        tint = MaterialTheme.colorScheme.primary)
+                }
+            } else if (track.duration > 0 && handle == null) {
                 Text(
                     stamp(track.duration), style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -221,10 +227,11 @@ fun LazyListScope.trackItems(
     env: RowEnv,
     prefix: String,
     target: (Int, Track) -> MenuTarget = { _, t -> MenuTarget(t) },
+    quickAdd: Boolean = false,
     onPlay: (Int) -> Unit = { env.model.play(tracks, it) },
 ) {
     itemsIndexed(tracks, key = { i, t -> "$prefix/$i/${t.id}" }, contentType = { _, _ -> "track" }) { i, track ->
-        TrackRow(track, env, onClick = { onPlay(i) }, onMenu = { env.model.menu = target(i, track) })
+        TrackRow(track, env, quickAdd = quickAdd, onClick = { onPlay(i) }, onMenu = { env.model.menu = target(i, track) })
     }
 }
 

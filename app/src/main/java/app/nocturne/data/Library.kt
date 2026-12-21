@@ -137,7 +137,9 @@ class Library(private val file: File) {
         else d.copy(recentLists = (listOf(list) + d.recentLists.filter { it.id != list.id || it.kind != list.kind }).take(12))
     }
 
-    fun clearHistory() = change { it.copy(history = emptyList(), previewIds = emptyList(), previewKeys = emptyList()) }
+    fun feedback(pick: Pick, playedMs: Long) = change { Discovery.feedback(it, pick, playedMs) }
+
+    fun clearHistory() = change { it.copy(history = emptyList(), artistFeedback = emptyMap(), previewIds = emptyList(), previewKeys = emptyList()) }
     fun clearSearches() = change { it.copy(searches = emptyList()) }
 
     /** Forgets a track everywhere. The caller deletes its downloaded file. */

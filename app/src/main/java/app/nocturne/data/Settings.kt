@@ -19,6 +19,8 @@ data class Prefs(
     val suggestions: Boolean = true,
     val shuffle: Boolean = false,
     val repeat: Int = 0,
+    val lyricTarget: String = "",
+    val feedMode: FeedMode = FeedMode.Clip,
     val sendHistory: Boolean = true,
     val readHistory: Boolean = true,
     val signedIn: Boolean = false,
@@ -63,6 +65,8 @@ class Settings(context: Context) {
         suggestions = store.getBoolean("suggestions", true),
         shuffle = store.getBoolean("shuffle", false),
         repeat = store.getInt("repeat", 0),
+        lyricTarget = store.getString("lyricTarget", "") ?: "",
+        feedMode = FeedMode.entries.find { it.name == store.getString("feedMode", null) } ?: FeedMode.Clip,
         sendHistory = store.getBoolean("sendHistory", true),
         readHistory = store.getBoolean("readHistory", true),
         signedIn = store.getBoolean("signedIn", false),
@@ -96,6 +100,8 @@ class Settings(context: Context) {
             .putBoolean("suggestions", next.suggestions)
             .putBoolean("shuffle", next.shuffle)
             .putInt("repeat", next.repeat)
+            .putString("lyricTarget", next.lyricTarget)
+            .putString("feedMode", next.feedMode.name)
             .putBoolean("sendHistory", next.sendHistory)
             .putBoolean("readHistory", next.readHistory)
             .putBoolean("signedIn", next.signedIn)

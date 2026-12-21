@@ -182,7 +182,7 @@ class ScreensTest {
         shot("05-search-playlists", 3000)
         val playlist = rule.activity.let { model.results?.firstNotNullOfOrNull { (it as? Item.Page)?.link } }
 
-        rule.runOnUiThread { model.select(Tab.Explore) }
+        rule.runOnUiThread { model.open(Screen.Explore) }
         waitForText("Trend")
         shot("06-explore", 4000)
 

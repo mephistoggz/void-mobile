@@ -22,7 +22,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Favorite
@@ -112,7 +112,7 @@ fun HomeScreen(env: RowEnv) {
         }
         item(key = "discovery") {
             Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Shortcut(Icons.Rounded.GraphicEq, s.flowTitle, s.flowHint, Modifier.weight(1f)) { model.showFeed = true }
+                Shortcut(Icons.Rounded.Explore, s.explore, s.exploreHint, Modifier.weight(1f)) { model.open(Screen.Explore) }
                 Shortcut(Icons.Rounded.Mic, s.identify, s.nearby, Modifier.weight(1f)) { model.showIdentify = true }
             }
         }
@@ -184,7 +184,7 @@ fun HomeScreen(env: RowEnv) {
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 20.dp),
                 )
             }
-            trackItems(model.forYou, env, "foryou")
+            trackItems(model.forYou, env, "foryou", quickAdd = true)
         }
         if (shelves.isNotEmpty()) {
             item(key = "lists") {

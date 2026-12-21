@@ -3,6 +3,8 @@ package app.nocturne.data
 import java.text.Normalizer
 import java.util.Locale
 
+enum class FeedMode { Normal, Clip, Amv }
+
 data class Pick(val track: Track, val because: String)
 
 /** Local ranking and exclusion shared by Home and the vertical preview feed. */
@@ -33,7 +35,7 @@ object Discovery {
         val all = buildList {
             for (i in 0 until sources.maxOf { it.size }) for (source in sources) source.getOrNull(i)?.let { add(it) }
         }.distinctBy { it.id }
-        val unique = all.distinctBy { artist(it.artist) }
+        val unique = all.distinctBy { artist(it.artist) }.sortedByDescending { d.artistFeedback[artist(it.artist)] ?: 0 }
         return (unique + all).distinctBy { it.id }.take(60)
     }
 
@@ -59,6 +61,25 @@ object Discovery {
                 picks += Pick(song, seed.artist.ifBlank { seed.title })
             }
         }
-        return picks
+        return picks.sortedByDescending {
+            (d.artistFeedback[artist(it.track.artist)] ?: 0) * 2 + (d.artistFeedback[artist(it.because)] ?: 0)
+        }
+    }
+
+    /** Only real playback time affects ranking. Retain the last 200 artist signals. */
+    fun feedback(d: LibraryData, pick: Pick, playedMs: Long): LibraryData {
+        val delta = when (playedMs) {
+            in 1..2999 -> -1
+            in 18000..Long.MAX_VALUE -> 1
+            else -> return d
+        }
+        val scores = LinkedHashMap(d.artistFeedback)
+        for (key in setOf(artist(pick.track.artist), artist(pick.because))) {
+            if (key.isBlank()) continue
+            val score = ((scores.remove(key) ?: 0) + delta).coerceIn(-5, 5)
+            if (score != 0) scores[key] = score
+        }
+        while (scores.size > 200) scores.remove(scores.keys.first())
+        return d.copy(artistFeedback = scores)
     }
 }

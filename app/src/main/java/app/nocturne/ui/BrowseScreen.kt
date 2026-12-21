@@ -56,7 +56,8 @@ private val CHARTS = Screen.Browse("FEmusic_charts", null, "")
 fun ExploreScreen(env: RowEnv) {
     val s = LocalStrings.current
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+    Column(Modifier.fillMaxSize()) {
+        ScreenHeader(s.explore, onBack = { env.model.back() })
         TabRow(selectedTabIndex = tab, containerColor = Color.Transparent) {
             Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(s.explore) })
             Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(s.charts) })
@@ -104,7 +105,7 @@ private fun PageBody(screen: Screen.Browse, page: BrowsePage, env: RowEnv) {
         page.sections.forEachIndexed { index, section ->
             if (index == page.trackShelf) {
                 val from = RecentList("browse", screen.id, page.title ?: screen.title, page.cover, screen.params)
-                trackItems(section.tracks, env, "shelf", onPlay = { model.play(section.tracks, it, from = from) })
+                trackItems(section.tracks, env, "shelf", quickAdd = screen == EXPLORE || screen == CHARTS, onPlay = { model.play(section.tracks, it, from = from) })
             } else {
                 section(index, section, env, expanded[index] == true) { expanded[index] = expanded[index] != true }
             }
@@ -130,7 +131,7 @@ private fun LazyListScope.section(index: Int, section: Section, env: RowEnv, ope
     }
     if (tracks.isNotEmpty()) {
         val shown = if (open || tracks.size <= 5) tracks else tracks.take(5)
-        trackItems(shown, env, "s$index", onPlay = { model.play(tracks, it) })
+        trackItems(shown, env, "s$index", quickAdd = true, onPlay = { model.play(tracks, it) })
         if (tracks.size > 5) {
             item(key = "more$index") {
                 val s = LocalStrings.current

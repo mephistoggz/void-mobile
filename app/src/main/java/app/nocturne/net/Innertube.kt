@@ -243,7 +243,7 @@ class Innertube(
     }
 
     /** The keyless search endpoint youtube.com itself uses; "EgIQAQ==" limits results to videos. */
-    suspend fun youtubeSearch(term: String): List<Track> = withContext(Dispatchers.IO) {
+    suspend fun youtubeSearch(term: String, preview: Boolean = false): List<Track> = withContext(Dispatchers.IO) {
         val payload = buildJsonObject {
             putJsonObject("context") {
                 putJsonObject("client") {
@@ -261,17 +261,23 @@ class Innertube(
             .post(payload.toString().toRequestBody(JSON))
             .header("User-Agent", USER_AGENT)
             .build()
-        try {
-            http.newCall(request).execute().use { response ->
-                if (response.code != 200) throw Issue(Issue.Kind.Search)
-                youtubeTracks(parser.parseToJsonElement(response.body?.string() ?: throw Issue(Issue.Kind.Search)))
-            }
-        } catch (e: Issue) {
-            throw e
-        } catch (e: IOException) {
-            throw Issue(Issue.Kind.Offline, e)
-        } catch (e: Exception) {
-            throw Issue(Issue.Kind.Search, e)
+        val requestCall = http.newCall(request)
+        if (preview) requestCall.timeout().timeout(4, TimeUnit.SECONDS)
+        kotlinx.coroutines.suspendCancellableCoroutine { waiting ->
+            waiting.invokeOnCancellation { requestCall.cancel() }
+            requestCall.enqueue(object : okhttp3.Callback {
+                override fun onFailure(call: okhttp3.Call, e: IOException) {
+                    waiting.resumeWith(Result.failure(Issue(Issue.Kind.Offline, e)))
+                }
+                override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
+                    waiting.resumeWith(runCatching {
+                        response.use {
+                            if (it.code != 200) throw Issue(Issue.Kind.Search)
+                            youtubeTracks(parser.parseToJsonElement(it.body?.string() ?: throw Issue(Issue.Kind.Search)))
+                        }
+                    }.recoverCatching { throw if (it is Issue) it else Issue(Issue.Kind.Search, it) })
+                }
+            })
         }
     }
 

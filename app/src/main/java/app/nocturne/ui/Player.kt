@@ -410,32 +410,11 @@ private fun LyricsPane(track: Track, state: PlayerState, env: RowEnv) {
         lines = Lyrics.fetch(if (seconds > 0) track.copy(duration = seconds) else track, model.app.http)
     }
     val position by model.player.position.collectAsStateWithLifecycle()
-    val list = rememberLazyListState()
     val found = lines
-    val active = if (found == null) null else Lyrics.current(found, position / 1000.0)
-    LaunchedEffect(active) {
-        if (active != null && !list.isScrollInProgress) list.animateScrollToItem((active - 2).coerceAtLeast(0))
-    }
     when {
         found == null -> Loading()
         found.isEmpty() -> EmptyNote(s.noLyrics)
-        else -> LazyColumn(state = list, contentPadding = PaddingValues(vertical = 24.dp), modifier = Modifier.fillMaxSize()) {
-            itemsIndexed(found, key = { _, line -> line.id }) { _, line ->
-                val on = line.time == null || line.id == active
-                Text(
-                    line.text,
-                    style = if (line.time == null) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall,
-                    color = when {
-                        line.time == null -> MaterialTheme.colorScheme.onSurface
-                        on -> MaterialTheme.colorScheme.primary
-                        else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                        .clickable(enabled = line.time != null) { line.time?.let { model.player.seek((it * 1000).toLong()) } }
-                        .padding(vertical = 9.dp, horizontal = 4.dp),
-                )
-            }
-        }
+        else -> SyncedLyrics(track.id, found, Lyrics.current(found, position / 1000.0), env)
     }
 }
 

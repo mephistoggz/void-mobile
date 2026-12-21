@@ -6,7 +6,9 @@ YouTube Music listelerini Android telefonuna indir, çevrimdışı dinle. Arabay
 
 **[Android için Void’i indir](https://github.com/mephistoggz/void-mobile/releases/latest/download/Void.apk)**
 
-## Void 1.3.1
+## Void 1.4.0
+
+Akış alt menüde, Keşfet ana sayfada. Sağa ve sola kaydırarak sekme değiştir. Akış’ta Normal, Klip ve AMV modları arasında geçiş yapabilir, şarkıları listelere ekleyebilirsin. Oynatıcıdaki isteğe bağlı çeviri, sözleri Google Çeviri’ye gönderir. [Akış ve çeviri](AKIS.md)
 
 Akış’ta dinlediklerine göre seçilen yeni şarkıları 20 saniye dinle. Şarkıyı bul ile çevrende çalan müziği tanı. Oturum açtığında YouTube Music geçmişi varsayılan olarak iki yönlü eşitlenir. Ayarlar → Hesap’tan değiştirebilirsin.
 

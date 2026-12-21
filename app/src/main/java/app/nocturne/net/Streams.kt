@@ -32,10 +32,27 @@ data class AudioSource(
  * continue with the screen off and what downloads read from.
  */
 object Streams {
-    private class Entry(val sources: List<AudioSource>, val hls: String?, val expires: Long)
+    data class Video(val url: String, val quality: Int, val mime: String, val separateAudio: Boolean)
+    private class Entry(val sources: List<AudioSource>, val hls: String?, val expires: Long, val videos: List<Video>)
+
+    // Sound is already supplied by the original song, including for silent edits.
+    internal fun picture(videoId: String, limit: Int) = entry(videoId).videos
+        .filter { it.quality in 1..limit }
+        .maxWithOrNull(compareBy<Video> { it.quality }.thenBy { it.separateAudio }.thenBy { it.mime == "video/mp4" })
+
+    fun preview(videoId: String, limit: Int): Pair<Video, AudioSource?>? {
+        val entry = entry(videoId)
+        val video = select(entry.videos, limit, entry.sources.isNotEmpty()) ?: return null
+        return video to if (video.separateAudio) resolve(videoId, compatible = true) else null
+    }
+
+    internal fun select(videos: List<Video>, limit: Int, audio: Boolean) = videos
+        .filter { it.quality in 1..limit && (audio || !it.separateAudio) }
+        .maxWithOrNull(compareBy<Video> { it.quality }.thenBy { !it.separateAudio }.thenBy { it.mime == "video/mp4" })
+
 
     private val cache = ConcurrentHashMap<String, Entry>()
-    private val locks = ConcurrentHashMap<String, Any>()
+    private val locks = Array(128) { Any() }
     @Volatile private var ready = false
 
     @Synchronized
@@ -51,7 +68,7 @@ object Streams {
 
     private fun entry(videoId: String): Entry {
         check(ready) { "Streams.init was not called" }
-        return synchronized(locks.getOrPut(videoId) { Any() }) {
+        return synchronized(locks[videoId.hashCode() and (locks.size - 1)]) {
             cache[videoId]?.takeIf { it.expires - 60_000 > System.currentTimeMillis() } ?: fetch(videoId).also { cache[videoId] = it }
         }
     }
@@ -93,8 +110,16 @@ object Streams {
         val now = System.currentTimeMillis()
         val list = original.ifEmpty { direct }.mapNotNull { it.toSource(now, info.duration) }
         val hls = info.hlsUrl?.takeIf { it.startsWith("https://") }
-        if (list.isEmpty() && hls == null) throw Issue(Issue.Kind.Stream)
-        return Entry(list, hls, list.minOfOrNull { it.expires } ?: (now + 3 * 3600_000L))
+        val videos = (info.videoStreams + info.videoOnlyStreams).mapNotNull { stream ->
+            if (!stream.isUrl || stream.deliveryMethod != DeliveryMethod.PROGRESSIVE_HTTP) return@mapNotNull null
+            val size = minOf(stream.height, stream.width).takeIf { it > 0 }
+                ?: stream.resolution.takeWhile { it.isDigit() }.toIntOrNull() ?: return@mapNotNull null
+            if (size > 720 || !stream.content.startsWith("https://")) return@mapNotNull null
+            Video(stream.content, size, stream.format?.mimeType ?: return@mapNotNull null, stream.isVideoOnly)
+        }.distinctBy { Triple(it.quality, it.mime, it.separateAudio) }
+        if (list.isEmpty() && hls == null && videos.isEmpty()) throw Issue(Issue.Kind.Stream)
+        if (cache.size > 128) cache.entries.minByOrNull { it.value.expires }?.let { cache.remove(it.key, it.value) }
+        return Entry(list, hls, list.minOfOrNull { it.expires } ?: (now + 3 * 3600_000L), videos)
     }
 
     private fun AudioStream.toSource(now: Long, duration: Long): AudioSource? {

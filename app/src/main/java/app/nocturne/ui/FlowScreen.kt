@@ -1,61 +1,42 @@
 package app.nocturne.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.media3.common.AudioAttributes
-import androidx.media3.common.C
-import androidx.media3.common.MediaItem
-import androidx.media3.common.PlaybackException
-import androidx.media3.common.Player
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import app.nocturne.playback.Preview
+import androidx.compose.ui.draw.alpha
+import app.nocturne.data.FeedMode
 import app.nocturne.data.Discovery
 import app.nocturne.data.Pick
 import app.nocturne.data.Track
-import app.nocturne.playback.streamSource
-import app.nocturne.playback.toMediaItem
-import coil.compose.AsyncImage
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.channels.Channel
 
 @Composable
 fun FlowScreen(env: RowEnv) {
     val account by env.model.account.state.collectAsStateWithLifecycle()
-    val s = LocalStrings.current
     val model = env.model
-    Box(Modifier.fillMaxSize().background(Color(0xff100f18))) {
-        // An account change invalidates every queued suggestion, including the current preview.
+    val prefs by model.settings.state.collectAsStateWithLifecycle()
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
         key(account.history, account.reading && account.history.isEmpty()) {
-            if (account.reading && account.history.isEmpty()) CircularProgressIndicator(Modifier.align(Alignment.Center))
-            else PreviewFeed(env, account.history)
+            if (account.reading && account.history.isEmpty())
+                CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
+            else PreviewFeed(env, account.history, prefs.feedMode)
         }
-        Row(Modifier.statusBarsPadding().fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { model.showFeed = false }) { Icon(Icons.Rounded.Close, s.close, tint = Color.White) }
-            Text(s.flowTitle, color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.weight(1f))
-            Text("VOID", letterSpacing = 5.sp, color = Color.White.copy(alpha = .75f), fontSize = 12.sp)
-        }
+        FlowHeader(prefs.feedMode, { mode -> model.settings.update { it.copy(feedMode = mode) } }, { model.showFeed = false })
     }
 }
 
@@ -69,7 +50,7 @@ private suspend fun radio(model: AppModel, seed: Track): Pair<Track, List<Track>
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-private fun PreviewFeed(env: RowEnv, remote: List<Track>) {
+private fun PreviewFeed(env: RowEnv, remote: List<Track>, mode: FeedMode) {
     val model = env.model
     val s = LocalStrings.current
     val library by model.library.state.collectAsStateWithLifecycle()
@@ -80,105 +61,134 @@ private fun PreviewFeed(env: RowEnv, remote: List<Track>) {
     var retry by remember { mutableIntStateOf(0) }
     val pager = rememberPagerState { picks.size + 1 }
     val page = pager.settledPage
-    val nearEnd = page >= picks.size - 4
     // Fetch a small group of radios ahead of the last card. Never substitute unrelated charts.
-    LaunchedEffect(nearEnd, retry) {
-        if (!nearEnd || failure) return@LaunchedEffect
-        while (cursor < seeds.size && pager.settledPage >= picks.size - 4) {
+    LaunchedEffect(retry) {
+        while (cursor < seeds.size && !failure) {
+            snapshotFlow { pager.settledPage >= picks.size - 4 }.first { it }
             val batch = seeds.drop(cursor).take(3)
-            val radios = coroutineScope {
-                batch.map { seed -> async(Dispatchers.IO) {
-                    try { radio(model, seed) }
-                    catch (e: CancellationException) { throw e }
-                    catch (_: Exception) { null }
-                } }.awaitAll().filterNotNull()
+            // Use the first usable radio immediately. Fill the rest of the batch in parallel.
+            val ready = Channel<Pair<Track, List<Track>>?>(batch.size)
+            batch.forEach { seed ->
+                launch(Dispatchers.IO) {
+                    ready.send(try { radio(model, seed) }
+                        catch (e: CancellationException) { throw e }
+                        catch (_: Exception) { null })
+                }
             }
-            if (radios.isEmpty()) {
-                failure = true
-                break
+            var succeeded = false
+            val remaining = mutableListOf<Pair<Track, List<Track>>>()
+            suspend fun append(radios: List<Pair<Track, List<Track>>>, limit: Int = Int.MAX_VALUE) {
+                val existing = picks.map { it.track }
+                val fresh = withContext(Dispatchers.Default) {
+                    Discovery.mix(model.library.data, model.app.stats.data, remote, radios, existing)
+                }
+                picks.addAll(fresh.take(limit))
             }
-            val existing = picks.map { it.track }
-            val fresh = withContext(Dispatchers.Default) {
-                Discovery.mix(model.library.data, model.app.stats.data, remote, radios, existing)
+            repeat(batch.size) {
+                val result = ready.receive() ?: return@repeat
+                succeeded = true
+                if (picks.isEmpty()) append(listOf(result), 2)
+                remaining += result
             }
+            if (!succeeded) { failure = true; break }
+            append(remaining)
             cursor += batch.size
-            picks.addAll(fresh)
         }
     }
 
-    val player = remember {
-        ExoPlayer.Builder(model.app)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(model.app).setDataSourceFactory(streamSource(model.app)))
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
-            .setHandleAudioBecomingNoisy(true)
-            .build()
-    }
-    var foreground by remember { mutableStateOf(false) }
-    var startFull by remember { mutableStateOf(false) }
-    var paused by remember { mutableStateOf(false) }
-    var broken by remember { mutableStateOf(false) }
-    var buffering by remember { mutableStateOf(false) }
-    var ended by remember { mutableStateOf(false) }
-    var progress by remember { mutableFloatStateOf(0f) }
-    var attempt by remember { mutableIntStateOf(0) }
-    val selected = picks.getOrNull(page)?.track
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val was = remember { model.player.state.value }
-    DisposableEffect(player) {
+    var foreground by remember { mutableStateOf(false) }
+    var startFull by remember { mutableStateOf(false) }
+    var consecutiveFailures by remember { mutableIntStateOf(0) }
+    var attempt by remember { mutableIntStateOf(0) }
+    DisposableEffect(Unit) {
         if (was.playing || was.loading) model.player.pause()
-        player.addListener(object : Player.Listener {
-            override fun onPlaybackStateChanged(state: Int) {
-                buffering = state == Player.STATE_BUFFERING
-                ended = state == Player.STATE_ENDED
-            }
-            override fun onPlayerError(error: PlaybackException) { broken = true; buffering = false }
-            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-                if (!playWhenReady && (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY ||
-                    reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS)) paused = true
-            }
-        })
         onDispose {
-            player.release()
-            if (!startFull && (was.playing || was.loading) && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && model.player.state.value.current?.id == was.current?.id) model.player.resume()
+            if (!startFull && (was.playing || was.loading) && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                && model.player.state.value.current?.id == was.current?.id) model.player.resume()
         }
     }
-    LifecycleResumeEffect(player) {
+    LifecycleResumeEffect(Unit) {
         foreground = true
-        onPauseOrDispose {
-            foreground = false
-            if (!player.isReleased) player.pause()
-        }
-    }
-    LaunchedEffect(selected?.id, attempt) {
-        player.stop()
-        player.clearMediaItems()
-        ended = false
-        broken = false
-        paused = false
-        progress = 0f
-        if (selected == null) return@LaunchedEffect
-        val length = (selected.duration * 1000).toLong()
-        val start = if (length > 40_000) minOf(length / 3, 75_000L) else 0L
-        val clip = MediaItem.ClippingConfiguration.Builder().setStartPositionMs(start).setEndPositionMs(start + 20_000L).build()
-        player.setMediaItem(selected.toMediaItem().buildUpon().setClippingConfiguration(clip).build())
-        player.prepare()
-        player.playWhenReady = foreground && !paused
-        var counted = false
-        while (isActive) {
-            val pos = player.currentPosition
-            if (!counted && pos > 0 && player.isPlaying) {
-                counted = true
-                model.library.previewed(selected)
-            }
-            progress = (pos / 20_000f).coerceIn(0f, 1f)
-            delay(100)
-        }
-    }
-    LaunchedEffect(foreground, paused) { player.playWhenReady = foreground && !paused }
-    LaunchedEffect(ended, foreground, pager.isScrollInProgress) {
-        if (ended && foreground && !pager.isScrollInProgress && page < picks.size) pager.animateScrollToPage(page + 1)
+        onPauseOrDispose { foreground = false }
     }
 
+    // Keep the next composition when it becomes current. A prefetched card must never
+    // play, request focus, write history or affect ranking until the page settles.
+    val visible = foreground && model.dialog == null && !model.showPlayer && !model.showRecap
+    var active: Preview? = null
+    for (index in page..page + 1) {
+        val pick = picks.getOrNull(index) ?: break
+        val here = index == page
+        if (!here && (active?.preload != true || !foreground)) break
+        key(pick.track.id, mode, attempt) {
+            val slot = remember { Preview(model.app, pick.track, mode) }
+            if (here) active = slot
+            DisposableEffect(slot) { onDispose { slot.player.release() } }
+            LaunchedEffect(slot) { slot.prepare() }
+            LaunchedEffect(slot, slot.buffering, slot.stage, visible, slot.paused) {
+                if (slot.buffering && visible && !slot.paused) {
+                    delay(slot.stage.timeoutMs)
+                    if (slot.buffering) slot.recover()
+                }
+            }
+            LaunchedEffect(here, visible, slot.paused, slot.broken) {
+                slot.onScreen = here && visible
+                if (here && visible && !slot.paused && !slot.broken) {
+                    slot.player.play()
+                } else slot.player.pause()
+            }
+            if (here) {
+                LaunchedEffect(slot) {
+                    delay(320)
+                    slot.preload = true
+                }
+                LaunchedEffect(slot, slot.broken, visible) {
+                    if (slot.broken && visible && consecutiveFailures < 2) {
+                        delay(1400)
+                        if (!pager.isScrollInProgress && index < picks.lastIndex) {
+                            consecutiveFailures++
+                            pager.animateScrollToPage(index + 1)
+                        }
+                    }
+                }
+                DisposableEffect(slot, index) {
+                    onDispose {
+                        if (pager.settledPage != index && !slot.broken && slot.progress in 0.001f..0.14995f)
+                            model.library.feedback(pick, (slot.progress * 20000).toLong())
+                    }
+                }
+                LaunchedEffect(slot) {
+                    var counted = false
+                    var rewarded = false
+                    while (isActive) {
+                        val pos = slot.player.currentPosition
+                        if (pos > 0 && slot.player.isPlaying) {
+                            if (!counted) {
+                                counted = true
+                                consecutiveFailures = 0
+                                model.library.previewed(pick.track)
+                            }
+                            if (!rewarded && pos >= 18000) {
+                                rewarded = true
+                                model.library.feedback(pick, pos)
+                            }
+                            slot.progress = (pos / 20000f).coerceIn(0f, 1f)
+                        }
+                        delay(100)
+                    }
+                }
+                LaunchedEffect(slot.ended, visible, slot.paused) {
+                    if (slot.ended && visible && !slot.paused) {
+                        snapshotFlow { pager.isScrollInProgress }.first { !it }
+                        if (pager.settledPage == index && index < picks.size) pager.animateScrollToPage(index + 1)
+                    }
+                }
+            }
+        }
+    }
+    val current = active
     VerticalPager(state = pager, modifier = Modifier.fillMaxSize()) { index ->
         val pick = picks.getOrNull(index)
         if (pick == null) {
@@ -189,10 +199,10 @@ private fun PreviewFeed(env: RowEnv, remote: List<Track>) {
                     cursor >= seeds.size -> s.noMore
                     else -> null
                 }
-                if (message == null) CircularProgressIndicator() else {
+                if (message == null) CircularProgressIndicator(color = Color.White) else {
                     Text(message, color = Color.White, textAlign = TextAlign.Center)
                     Spacer(Modifier.height(18.dp))
-                    Button(onClick = {
+                    Button(colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black), onClick = {
                         if (failure) { failure = false; retry++ }
                         else { model.showFeed = false; model.select(Tab.Search) }
                     }) { Text(if (failure) s.retry else s.searchMusic) }
@@ -200,57 +210,66 @@ private fun PreviewFeed(env: RowEnv, remote: List<Track>) {
             }
         } else {
             val track = pick.track
-            val liked = library.isFavorite(track.id)
-            val here = page == index
-            val art = env.cover(track)
-            Box(Modifier.fillMaxSize()) {
-                AsyncImage(art, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = 0.35f)
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
-                    Color(0xbb0d0b16), Color(0x441e1436), Color(0xff0a0911)
-                ))))
-                Column(
-                    Modifier.fillMaxSize().systemBarsPadding().padding(start = 26.dp, end = 26.dp, top = 62.dp, bottom = 16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-                        Cover(art, Modifier.aspectRatio(1f).clickable {
-                            if (here) { if (broken) attempt++ else paused = !paused }
-                        }, shape = MaterialTheme.shapes.extraLarge)
-                        if (here && buffering) CircularProgressIndicator(color = Color.White)
-                        else if (here && (paused || broken)) {
-                            Icon(if (broken) Icons.Rounded.Refresh else Icons.Rounded.PlayArrow,
-                                if (broken) s.retry else s.play, Modifier.size(64.dp).background(Color.Black.copy(.6f), CircleShape).padding(12.dp), tint = Color.White)
-                        }
+            val slot = current.takeIf { page == index }
+            var frame by remember(slot) { mutableStateOf<android.graphics.Bitmap?>(null) }
+            val movie = slot?.visual
+            val film = slot?.rendered == true
+            FlowCard(env, pick, if (film) frame ?: env.cover(track) else env.cover(track),
+                progress = slot?.progress ?: 0f,
+                paused = slot?.paused == true, buffering = slot?.buffering == true,
+                broken = slot?.broken == true, fallback = mode != FeedMode.Normal && !film && slot?.buffering == false && !slot.searching,
+                toggle = {
+                    if (slot != null) {
+                        if (slot.broken) { consecutiveFailures = 0; attempt++ } else slot.paused = !slot.paused
                     }
-                    Text(if (here && broken) s.playbackFailed else s.reason(pick.because), color = Color(0xffd3baff),
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
-                    Text(track.title, Modifier.padding(top = 8.dp), fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis, color = Color.White)
-                    Text(track.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White.copy(.78f))
-                    LinearProgressIndicator(progress = { if (here) progress else 0f }, modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
-                        color = Color(0xffdcc6ff), trackColor = Color.White.copy(.17f))
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
-                        IconButton(onClick = { if (here) { if (broken) attempt++ else paused = !paused } }) {
-                            Icon(if (broken && here) Icons.Rounded.Refresh else if (paused && here) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
-                                if (broken) s.retry else if (paused) s.play else s.pause, tint = Color.White)
-                        }
-                        Button(onClick = {
-                            startFull = true
-                            player.pause()
-                            model.showFeed = false
-                            model.play(listOf(track))
-                            model.showPlayer = true
-                        }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xffe4d6ff), contentColor = Color(0xff201531))) {
-                            Text(s.fullSong, maxLines = 1)
-                        }
-                        IconButton(onClick = { model.toggleFavorite(track) }) {
-                            Icon(if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                if (liked) s.unfavorite else s.favorite, tint = if (liked) Color(0xffff8aa8) else Color.White)
-                        }
-                    }
-                    Text(s.swipeHint, Modifier.padding(top = 14.dp), color = Color.White.copy(.65f), style = MaterialTheme.typography.bodySmall)
-                }
-            }
+                },
+                full = {
+                    startFull = true
+                    slot?.player?.pause()
+                    model.showFeed = false
+                    model.play(listOf(track))
+                    model.showPlayer = true
+                },
+                showCover = !film,
+                video = if (slot != null && movie != null) ({
+                    key(movie) { ClipSurface(slot, movie) { frame = it } }
+                }) else null
+            )
+        }
+    }
+}
+
+@Composable
+private fun ClipSurface(slot: Preview, movie: androidx.media3.exoplayer.ExoPlayer, frame: (android.graphics.Bitmap) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val texture = remember(slot) { android.view.TextureView(context) }
+    DisposableEffect(texture) {
+        movie.setVideoTextureView(texture)
+        onDispose { if (!movie.isReleased) movie.clearVideoTextureView(texture) }
+    }
+    // Reuse the active decoder. A tiny colour sample supplies the blurred margins.
+    LaunchedEffect(texture) {
+        while (isActive) {
+            if (texture.isAvailable && movie.isPlaying && slot.rendered)
+                runCatching { texture.getBitmap(48, 48) }.getOrNull()?.let(frame)
+            delay(900)
+        }
+    }
+    ClipWindow(slot.ratio) {
+        androidx.compose.ui.viewinterop.AndroidView(factory = { texture }, modifier = it.alpha(if (slot.rendered) 1f else 0f))
+    }
+}
+
+@Composable
+internal fun ClipWindow(ratio: Float, content: @Composable (Modifier) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        if (ratio < 1f && ratio <= (maxWidth / maxHeight) * 1.35f) {
+            val width = maxOf(maxWidth, maxHeight * ratio)
+            content(Modifier.requiredSize(width, width / ratio))
+        } else {
+            // Never stretch a frame or crop a wide clip to a narrow central strip.
+            val width = minOf(maxWidth, maxHeight * ratio)
+            content(Modifier.offset(y = if (maxWidth > maxHeight) 0.dp else (-38).dp).requiredSize(width, width / ratio))
         }
     }
 }

@@ -32,7 +32,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Search
@@ -110,7 +114,7 @@ fun AppRoot(model: AppModel) {
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 snackbarHost = { SnackbarHost(snackbars) },
                 bottomBar = {
-                    Column {
+                    if (!model.showFeed) Column {
                         MiniPlayer(env)
                         NavBar(model, s)
                     }
@@ -119,14 +123,10 @@ fun AppRoot(model: AppModel) {
                 Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
                     val screen = model.screen
                     // Each page keeps its scroll position while you visit another one and come back.
-                    holder.SaveableStateProvider(screen?.key ?: "tab:${model.tab}") {
+                    holder.SaveableStateProvider(screen?.key ?: "mainTabs") {
                         when (screen) {
-                            null -> when (model.tab) {
-                                Tab.Home -> HomeScreen(env)
-                                Tab.Search -> SearchScreen(env)
-                                Tab.Explore -> ExploreScreen(env)
-                                Tab.Library -> LibraryScreen(env)
-                            }
+                            null -> MainTabs(env)
+                            Screen.Explore -> ExploreScreen(env)
                             is Screen.Browse -> BrowseScreen(screen, env)
                             is Screen.LocalList -> LocalListScreen(screen, env)
                             is Screen.AccountPlaylist -> AccountListScreen(screen, env)
@@ -150,7 +150,6 @@ fun AppRoot(model: AppModel) {
             ) { NowPlaying(env) }
             // The listening summary is a story that takes the whole screen.
             AnimatedVisibility(visible = model.showRecap, enter = fadeIn(tween(320)), exit = fadeOut(tween(260))) { RecapScreen(env) }
-            if (model.showFeed) FlowScreen(env)
             if (model.showIdentify) IdentifyDialog(model)
             SnackbarHost(overPlayer, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 8.dp))
             // The first-run questions cover everything until they are answered.
@@ -164,6 +163,37 @@ fun AppRoot(model: AppModel) {
         if (model.sleepSheet) SleepSheet(env)
         Dialogs(env)
         AccountChooser(env)
+    }
+}
+
+@Composable
+private fun MainTabs(env: RowEnv) {
+    val model = env.model
+    val focus = LocalFocusManager.current
+    val tabs = Tab.entries
+    val pager = rememberPagerState(initialPage = model.tab.ordinal) { tabs.size }
+    // Navigation and back can also change the selected tab. Only a settled swipe
+    // should update the model, never an intermediate page during a jump.
+    val selected = model.tab
+    LaunchedEffect(selected) {
+        focus.clearFocus()
+        if (pager.settledPage != selected.ordinal) pager.scrollToPage(selected.ordinal)
+        snapshotFlow { pager.settledPage }.collect { index ->
+            if (model.tab == selected && tabs[index] != selected) model.select(tabs[index])
+        }
+    }
+    HorizontalPager(state = pager, key = { tabs[it].name }, modifier = Modifier.fillMaxSize(),
+        userScrollEnabled = !model.showPlayer && !model.showRecap && model.dialog == null && !model.showIdentify
+    ) { index ->
+        when (tabs[index]) {
+            Tab.Home -> HomeScreen(env)
+            Tab.Search -> SearchScreen(env)
+            Tab.Flow -> if (selected == Tab.Flow) FlowScreen(env) else
+                Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.GraphicEq, null, Modifier.size(54.dp), tint = Color.White)
+                }
+            Tab.Library -> LibraryScreen(env)
+        }
     }
 }
 
@@ -181,7 +211,7 @@ private fun NavBar(model: AppModel, s: Strings) {
         CompositionLocalProvider(LocalContentColor provides palette.ink) {
             NavItem(model, Tab.Home, Icons.Rounded.Home, s.home)
             NavItem(model, Tab.Search, Icons.Rounded.Search, s.search)
-            NavItem(model, Tab.Explore, Icons.Rounded.Explore, s.explore)
+            NavItem(model, Tab.Flow, Icons.Rounded.GraphicEq, s.flowTitle)
             NavItem(model, Tab.Library, Icons.Rounded.LibraryMusic, s.library)
         }
     }

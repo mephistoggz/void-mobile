@@ -51,7 +51,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 
-enum class Tab { Home, Search, Explore, Library }
+enum class Tab { Home, Search, Flow, Library }
 
 sealed interface Screen {
     val key: String
@@ -66,6 +66,7 @@ sealed interface Screen {
         override val key get() = "account:$id"
     }
     data object Favorites : Screen { override val key = "favorites" }
+    data object Explore : Screen { override val key = "explore" }
     data object History : Screen { override val key = "history" }
     data object Downloads : Screen { override val key = "downloads" }
     data object LocalFiles : Screen { override val key = "files" }
@@ -144,6 +145,7 @@ class AppModel(val app: NocturneApp) : ViewModel() {
 
     fun select(next: Tab) {
         // Tapping the tab you are on returns to its first page.
+        if (next == Tab.Flow && tab != next) previousTab = tab
         if (next == tab) stacks[tab] = emptyList() else tab = next
     }
 
@@ -453,7 +455,13 @@ class AppModel(val app: NocturneApp) : ViewModel() {
     // endregion
     // region Listening summary
 
-    var showFeed by mutableStateOf(false)
+    private var previousTab = Tab.Home
+    var showFeed: Boolean
+        get() = tab == Tab.Flow
+        set(open) {
+            if (open && !showFeed) select(Tab.Flow)
+            else if (!open && showFeed) select(previousTab)
+        }
     var showIdentify by mutableStateOf(false)
     var showRecap by mutableStateOf(false)
     var recapSpan by mutableStateOf(Span.Year)
