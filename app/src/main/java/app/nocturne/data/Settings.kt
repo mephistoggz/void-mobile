@@ -19,6 +19,8 @@ data class Prefs(
     val suggestions: Boolean = true,
     val shuffle: Boolean = false,
     val repeat: Int = 0,
+    val sendHistory: Boolean = true,
+    val readHistory: Boolean = true,
     val signedIn: Boolean = false,
     val cookie: String = "",
     /** The brand account chosen for syncing; empty for the Google account's own channel. */
@@ -61,6 +63,8 @@ class Settings(context: Context) {
         suggestions = store.getBoolean("suggestions", true),
         shuffle = store.getBoolean("shuffle", false),
         repeat = store.getInt("repeat", 0),
+        sendHistory = store.getBoolean("sendHistory", true),
+        readHistory = store.getBoolean("readHistory", true),
         signedIn = store.getBoolean("signedIn", false),
         cookie = store.getString("cookie", "") ?: "",
         accountPage = store.getString("accountPage", "") ?: "",
@@ -92,6 +96,8 @@ class Settings(context: Context) {
             .putBoolean("suggestions", next.suggestions)
             .putBoolean("shuffle", next.shuffle)
             .putInt("repeat", next.repeat)
+            .putBoolean("sendHistory", next.sendHistory)
+            .putBoolean("readHistory", next.readHistory)
             .putBoolean("signedIn", next.signedIn)
             .putString("cookie", next.cookie)
             .putString("accountPage", next.accountPage)

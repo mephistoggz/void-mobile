@@ -17,6 +17,32 @@ class Strings(val turkish: Boolean) {
     val settings get() = t("Settings", "Ayarlar")
     val back get() = t("Back", "Geri")
 
+    val flowTitle get() = t("Flow", "Akış")
+    val flowHint get() = t("20s previews", "20 sn dinle")
+    val swipeHint get() = t("Swipe up for the next song", "Sıradaki şarkı için yukarı kaydır")
+    val fullSong get() = t("Play full song", "Tamamını çal")
+    val noSeeds get() = t("Play a song in Void or enable YouTube Music history to start.", "Başlamak için Void’de bir şarkı dinle veya YouTube Music geçmişini aç.")
+    val noMore get() = t("No new songs left for these artists. Listen to more music to refresh your feed.", "Bu sanatçılar için yeni öneri kalmadı. Farklı şarkılar dinledikçe akışın yenilenir.")
+    val feedError get() = t("Couldn’t load recommendations.", "Öneriler alınamadı.")
+    fun reason(artist: String) = t("Because you listened to $artist", "$artist dinlediğin için")
+    val identify get() = t("Identify", "Şarkıyı bul")
+    val nearby get() = t("Around you", "Ortamı dinle")
+    val micNote get() = t("Void listens for 8 seconds and sends an acoustic fingerprint to Shazam. Audio stays in memory and is discarded.", "Void 8 saniye dinler ve sesin parmak izini Shazam’a gönderir. Ses kaydı cihazdan çıkmaz ve bellekten silinir.")
+    val micOff get() = t("Microphone access is needed. Check the app permissions.", "Mikrofon izni gerekli. Uygulama izinlerini kontrol et.")
+    val micError get() = t("Can’t use the microphone right now.", "Mikrofon şu an kullanılamıyor.")
+    val listen get() = t("Listen now", "Dinlemeye başla")
+    val listening get() = t("Listening…", "Dinliyorum…")
+    val matching get() = t("Finding the song…", "Şarkı aranıyor…")
+    val notFound get() = t("No match. Move closer to the music and try again.", "Eşleşme yok. Müziğe biraz daha yaklaşarak tekrar dene.")
+    val identifyError get() = t("Couldn’t reach the recognition service.", "Şarkı tanıma servisine ulaşılamadı.")
+    val readHistory get() = t("YouTube Music history", "YouTube Music geçmişi")
+    val readNote get() = t("Show recent plays in History and use them for suggestions. Turn off to forget them.", "Son dinlediklerini Geçmiş’te göster ve önerilerde kullan. Kapatınca alınan geçmiş silinir.")
+    val sendHistory get() = t("Share plays with YouTube Music", "Dinlediklerimi YouTube Music’e gönder")
+    val sendNote get() = t("When you pause or change songs, send plays of at least 30 seconds. Excludes previews and local files.", "Duraklatınca veya şarkı değişince en az 30 saniyelik dinlemeleri gönder. Önizlemeler ve yerel dosyalar hariç.")
+    val historyProblem get() = t("Couldn’t refresh history. Try syncing again.", "Geçmiş yenilenemedi. Tekrar eşitlemeyi dene.")
+    val sendProblem get() = t("YouTube Music did not confirm the last play.", "YouTube Music son dinlemeyi doğrulamadı.")
+    val readingHistory get() = t("Getting recent plays…", "Son dinlenenler alınıyor…")
+
     // Home
     fun greeting(hour: Int) = when (hour) {
         in 5..11 -> t("Good morning", "Günaydın")
@@ -92,7 +118,7 @@ class Strings(val turkish: Boolean) {
     val reorder get() = t("Drag to reorder", "Sıralamak için sürükle")
     val onThisPhone get() = t("On this phone", "Bu telefonda")
     val working get() = t("Talking to YouTube Music…", "YouTube Music ile konuşuluyor…")
-    val clearHistoryQuestion get() = t("Clear listening history?", "Dinleme geçmişi temizlensin mi?")
+    val clearHistoryQuestion get() = t("Clear local listening history?", "Yerel dinleme geçmişi temizlensin mi?")
     val youtubeMusic get() = "YouTube Music"
     val likedMusic get() = t("Liked Music", "Beğenilen müzikler")
 
@@ -166,12 +192,12 @@ class Strings(val turkish: Boolean) {
     val account get() = t("YouTube Music account", "YouTube Music hesabı")
     val signIn get() = t("Sign in to YouTube Music", "YouTube Music'te oturum aç")
     val signInNote get() = t(
-        "Sign in once and your YouTube Music playlists and likes appear here and stay up to date. No API key is needed.",
-        "Bir kez oturum aç; YouTube Music çalma listelerin ve beğenilerin burada görünür ve güncel tutulur. API anahtarı gerekmez."
+        "Sync playlists and likes. By default, Void also reads recent plays and sends songs played for at least 30 seconds. Change this in Settings.",
+        "Listelerini ve beğenilerini eşitle. Void varsayılan olarak son dinlemelerini alır ve en az 30 saniye dinlediğin şarkıları gönderir. Ayarlar’dan kapatabilirsin."
     )
     val signedInNote get() = t(
-        "Playlists sync every 30 minutes while Void is open.",
-        "Çalma listeleri Void açıkken 30 dakikada bir eşitlenir."
+        "Playlists and enabled history refresh every 30 minutes while Void is open.",
+        "Void açıkken listeler ve etkinleştirdiğin geçmiş 30 dakikada bir yenilenir."
     )
     val syncNow get() = t("Sync now", "Şimdi eşitle")
     val syncing get() = t("Syncing playlists…", "Çalma listeleri eşitleniyor…")
@@ -202,8 +228,8 @@ class Strings(val turkish: Boolean) {
     val next2 get() = t("Continue", "Devam")
     val syncTitle get() = t("Sync with your Google account", "Google hesabınla eşitle")
     val syncNote get() = t(
-        "Sign in once and your YouTube Music playlists and likes appear here and stay up to date. Playlists you make or delete in Void are made or deleted on YouTube too.",
-        "Bir kez oturum aç; YouTube Music çalma listelerin ve beğenilerin burada görünür ve güncel kalır. Void'da oluşturduğun ya da sildiğin çalma listeleri YouTube'da da oluşur ya da silinir."
+        "Playlist changes and likes sync with YouTube Music. By default, Void also reads recent plays and sends songs played for at least 30 seconds. You can turn this off in Settings.",
+        "Liste değişikliklerin ve beğenilerin YouTube Music ile eşitlenir. Void son dinlemelerini alır ve en az 30 saniye dinlediğin şarkıları gönderir. Geçmiş eşitlemesini Ayarlar’dan kapatabilirsin."
     )
     val signInGoogle get() = t("Sign in with Google", "Google ile oturum aç")
     val notNow get() = t("Not now", "Şimdi değil")
@@ -311,13 +337,13 @@ class Strings(val turkish: Boolean) {
     // Choosing between the libraries of one sign-in
     val chooseAccount get() = t("Which account?", "Hangi hesap?")
     val chooseAccountNote get() = t(
-        "This Google sign-in has more than one YouTube Music account. Pick the one whose playlists and likes Void should sync with.",
-        "Bu Google oturumuna bağlı birden fazla YouTube Music hesabı var. Void'ın çalma listelerini ve beğenilerini eşitleyeceği hesabı seç."
+        "Choose the YouTube Music account for playlists, likes and listening history.",
+        "Çalma listelerini, beğenilerini ve dinleme geçmişini eşitlemek istediğin YouTube Music hesabını seç."
     )
     val accounts get() = t("Accounts", "Hesaplar")
     val accountsNote get() = t(
-        "Void syncs playlists and likes with the account you pick. You can change it later in Settings.",
-        "Void, seçtiğin hesabın çalma listeleri ve beğenileriyle eşitlenir. Sonradan Ayarlar'dan değiştirebilirsin."
+        "Playlists, likes and enabled history sync with this account. You can switch in Settings.",
+        "Listeler, beğeniler ve açıksa dinleme geçmişi bu hesapla eşitlenir. Hesabı Ayarlar’dan değiştirebilirsin."
     )
     val accountsLoading get() = t("Getting your accounts…", "Hesapların getiriliyor…")
     val accountsFailed get() = t(

@@ -49,12 +49,18 @@ class MainActivity : ComponentActivity() {
 
     private fun handle(intent: Intent?) {
         intent ?: return
-        if (intent.getBooleanExtra(OPEN_PLAYER, false)) model.showPlayer = true
+        if (intent.getBooleanExtra(OPEN_PLAYER, false)) {
+            model.showFeed = false
+            model.showIdentify = false
+            model.showPlayer = true
+        }
         // A link shared from YouTube or a browser is searched, which opens or plays what it points at.
         if (intent.action == Intent.ACTION_SEND) {
             val text = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
             val link = Regex("https://\\S+").find(text)?.value ?: text
             if (link.isNotEmpty()) {
+                model.showFeed = false
+                model.showIdentify = false
                 model.select(Tab.Search)
                 model.search(link)
             }

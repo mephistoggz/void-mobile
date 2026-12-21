@@ -71,6 +71,9 @@ data class LibraryData(
     /** Newest first. */
     val favorites: List<String> = emptyList(),
     val lists: List<Playlist> = emptyList(),
+    // Previews are never counted in the listening diary.
+    val previewIds: List<String> = emptyList(),
+    val previewKeys: List<String> = emptyList(),
     /** Newest first, at most 300. */
     val history: List<String> = emptyList(),
     /** Newest first, at most 12. */

@@ -135,6 +135,22 @@ fun SettingsScreen(env: RowEnv) {
             GoRow(s.sleepTimer, sleepSummary(model)) { model.sleepSheet = true }
 
             Label(s.account)
+            if (account.signedIn) {
+                SwitchRow(s.readHistory, s.readNote, prefs.readHistory, model.account::readHistory)
+                if (prefs.readHistory) {
+                    SwitchRow(s.sendHistory, s.sendNote, prefs.sendHistory, model.account::sharePlays)
+                    Column(Modifier.padding(horizontal = 16.dp)) {
+                        when {
+                            account.reading -> Text(s.readingHistory)
+                            account.readFailed -> Text(s.historyProblem, color = MaterialTheme.colorScheme.error)
+                            else -> TextButton(onClick = { model.open(Screen.History) }) {
+                                Text(s.readHistory + " · " + s.trackCount(account.history.size))
+                            }
+                        }
+                        if (account.sendFailed) Text(s.sendProblem, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
             Column(Modifier.padding(horizontal = 16.dp)) {
                 if (account.signedIn) {
                     Text(s.signedInNote, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -103,7 +103,7 @@ fun LibraryScreen(env: RowEnv) {
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Shortcut(Icons.Rounded.History, s.history, s.trackCount(library.history.size), Modifier.weight(1f)) {
+                        Shortcut(Icons.Rounded.History, s.history, s.trackCount((library.history + account.history.map { it.id }).distinct().size), Modifier.weight(1f)) {
                             model.open(Screen.History)
                         }
                         Shortcut(Icons.Rounded.AudioFile, s.localFiles, s.trackCount(library.localFiles.size), Modifier.weight(1f)) {
@@ -266,9 +266,15 @@ fun HistoryScreen(env: RowEnv) {
     val s = LocalStrings.current
     val model = env.model
     val library by model.library.state.collectAsStateWithLifecycle()
-    val tracks = remember(library.history, library.tracks) { library.resolve(library.history) }
+    val account by model.account.state.collectAsStateWithLifecycle()
+    val tracks = remember(library.history, library.tracks, account.history) {
+        (library.resolve(library.history) + account.history).distinctBy { it.id }
+    }
     TrackListPage(s.history, tracks, env, s.nothingHere, "hist", actions = {
-        if (tracks.isNotEmpty()) {
+        if (account.history.isNotEmpty()) {
+            IconButton(onClick = { model.account.sync() }) { Icon(Icons.Rounded.Sync, s.syncNow) }
+        }
+        if (library.history.isNotEmpty()) {
             IconButton(onClick = { model.dialog = Dialog.ClearHistory }) { Icon(Icons.Rounded.DeleteSweep, s.clearHistory) }
         }
     })

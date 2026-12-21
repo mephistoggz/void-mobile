@@ -22,6 +22,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Search
@@ -84,7 +86,7 @@ fun HomeScreen(env: RowEnv) {
         else shelves.firstOrNull { it.id == r.id }?.let { card(it, "r:" + r.id) }
     }
 
-    LaunchedEffect(library.history.firstOrNull(), prefs.suggestions) { if (prefs.suggestions) model.refreshForYou() }
+    LaunchedEffect(library.history.firstOrNull(), account.history, prefs.suggestions) { if (prefs.suggestions) model.refreshForYou() }
 
     LazyColumn(state = rememberLazyListState(), contentPadding = ListBottomPadding, modifier = Modifier.fillMaxSize()) {
         item(key = "hero") {
@@ -106,6 +108,12 @@ fun HomeScreen(env: RowEnv) {
                     }
                     Text(s.greeting(hour), style = MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(top = 34.dp))
                 }
+            }
+        }
+        item(key = "discovery") {
+            Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Shortcut(Icons.Rounded.GraphicEq, s.flowTitle, s.flowHint, Modifier.weight(1f)) { model.showFeed = true }
+                Shortcut(Icons.Rounded.Mic, s.identify, s.nearby, Modifier.weight(1f)) { model.showIdentify = true }
             }
         }
         item(key = "shortcuts") {

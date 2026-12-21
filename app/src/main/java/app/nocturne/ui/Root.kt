@@ -76,7 +76,7 @@ fun AppRoot(model: AppModel) {
             model.messages.collectLatest {
                 snackbars.currentSnackbarData?.dismiss()
                 overPlayer.currentSnackbarData?.dismiss()
-                (if (model.showPlayer || model.showRecap) overPlayer else snackbars).showSnackbar(it)
+                (if (model.showPlayer || model.showRecap || model.showFeed) overPlayer else snackbars).showSnackbar(it)
             }
         }
         // Android 13 and later ask before the playback and download notifications may appear.
@@ -91,9 +91,10 @@ fun AppRoot(model: AppModel) {
 
         BackHandler(
             enabled = prefs.onboarded && model.crop == null &&
-                (model.showRecap || model.showPlayer || model.screen != null || model.tab != Tab.Home)
+                (model.showFeed || model.showRecap || model.showPlayer || model.screen != null || model.tab != Tab.Home)
         ) {
             when {
+                model.showFeed -> model.showFeed = false
                 model.showRecap -> model.showRecap = false
                 model.showPlayer -> model.showPlayer = false
                 else -> model.back()
@@ -149,6 +150,8 @@ fun AppRoot(model: AppModel) {
             ) { NowPlaying(env) }
             // The listening summary is a story that takes the whole screen.
             AnimatedVisibility(visible = model.showRecap, enter = fadeIn(tween(320)), exit = fadeOut(tween(260))) { RecapScreen(env) }
+            if (model.showFeed) FlowScreen(env)
+            if (model.showIdentify) IdentifyDialog(model)
             SnackbarHost(overPlayer, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 8.dp))
             // The first-run questions cover everything until they are answered.
             AnimatedVisibility(visible = !prefs.onboarded, enter = fadeIn(tween(0)), exit = fadeOut(tween(500))) {

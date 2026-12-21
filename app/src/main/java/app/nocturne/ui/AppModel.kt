@@ -11,6 +11,7 @@ import app.nocturne.NocturneApp
 import android.net.Uri
 import androidx.compose.ui.graphics.Color
 import app.nocturne.data.AccountList
+import app.nocturne.data.Discovery
 import app.nocturne.data.RecentList
 import app.nocturne.data.Shelf
 import coil.imageLoader
@@ -452,6 +453,8 @@ class AppModel(val app: NocturneApp) : ViewModel() {
     // endregion
     // region Listening summary
 
+    var showFeed by mutableStateOf(false)
+    var showIdentify by mutableStateOf(false)
     var showRecap by mutableStateOf(false)
     var recapSpan by mutableStateOf(Span.Year)
 
@@ -637,9 +640,14 @@ class AppModel(val app: NocturneApp) : ViewModel() {
     /** "For you" on Home: the radios of the two artists listened to most recently. */
     fun refreshForYou() {
         val data = library.data
-        val artists = HashSet<String>()
-        val seeds = data.resolve(data.history.take(30)).filter { it.video != null && artists.add(it.artist.lowercase()) }.take(2)
-        val key = seeds.joinToString("|") { it.id }
+        val remote = account.state.value.history
+        val seeds = Discovery.seeds(data, app.stats.data, remote).filter { it.video != null && !it.id.startsWith("local:") }.take(2)
+        val key = seeds.joinToString("|") { it.id } + ":" + remote.hashCode()
+        if (key != forYouKey) {
+            forYou = emptyList()
+            forYouSeeds = emptyList()
+            forYouKey = ""
+        }
         if (seeds.isEmpty()) {
             forYou = emptyList()
             forYouSeeds = emptyList()
@@ -649,11 +657,8 @@ class AppModel(val app: NocturneApp) : ViewModel() {
         forYouKey = key
         viewModelScope.launch {
             val lists = seeds.map { seed -> async { runCatching { app.innertube.related(seed.id) }.getOrDefault(emptyList()) } }.awaitAll()
-            val heard = library.data.history.toHashSet()
-            // Interleave the radios so both artists show up near the top.
-            val mixed = ArrayList<Track>()
-            for (i in 0 until (lists.maxOfOrNull { it.size } ?: 0)) lists.forEach { l -> l.getOrNull(i)?.let { mixed += it } }
-            val picks = mixed.filter { it.id !in heard }.distinctBy { it.id }.take(12)
+            if (key != forYouKey || remote != account.state.value.history) return@launch
+            val picks = Discovery.mix(library.data, app.stats.data, remote, seeds.zip(lists)).take(12).map { it.track }
             if (picks.isNotEmpty() && key == forYouKey) {
                 forYou = picks
                 forYouSeeds = seeds

@@ -6,6 +6,12 @@ YouTube Music listelerini Android telefonuna indir, çevrimdışı dinle. Arabay
 
 **[Android için Void’i indir](https://github.com/mephistoggz/void-mobile/releases/latest/download/Void.apk)**
 
+## Void 1.3.1
+
+Akış’ta dinlediklerine göre seçilen yeni şarkıları 20 saniye dinle. Şarkıyı bul ile çevrende çalan müziği tanı. Oturum açtığında YouTube Music geçmişi varsayılan olarak iki yönlü eşitlenir. Ayarlar → Hesap’tan değiştirebilirsin.
+
+Şarkı tanımayı başlattığında Shazam’a yalnızca sesin parmak izi gönderilir. Akış önizlemeleri ve yerel dosyalar YouTube Music’e gönderilmez. En az 30 saniye dinlenen çevrimiçi şarkılar duraklatıldığında, değiştirildiğinde veya bittiğinde geçmişe gönderilir. [Ayrıntılar](AKIS.md)
+
 ## İlk kullanım
 
 1. İndirdiğin APK’yı Android 8.0 veya üzeri telefonunda aç.

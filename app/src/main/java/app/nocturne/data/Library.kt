@@ -71,6 +71,14 @@ class Library(private val file: File) {
         d.add(track).copy(history = (listOf(track.id) + (d.history - track.id)).take(300))
     }
 
+    fun previewed(track: Track) = change { d ->
+        val key = Discovery.songKey(track.title, track.artist)
+        d.copy(
+            previewIds = (listOf(track.id) + (d.previewIds - track.id)).take(1000),
+            previewKeys = (listOf(key) + (d.previewKeys - key)).take(1000),
+        )
+    }
+
     fun recordSearch(term: String) = change { d ->
         d.copy(searches = (listOf(term) + (d.searches - term)).take(12))
     }
@@ -129,7 +137,7 @@ class Library(private val file: File) {
         else d.copy(recentLists = (listOf(list) + d.recentLists.filter { it.id != list.id || it.kind != list.kind }).take(12))
     }
 
-    fun clearHistory() = change { it.copy(history = emptyList()) }
+    fun clearHistory() = change { it.copy(history = emptyList(), previewIds = emptyList(), previewKeys = emptyList()) }
     fun clearSearches() = change { it.copy(searches = emptyList()) }
 
     /** Forgets a track everywhere. The caller deletes its downloaded file. */

@@ -6,6 +6,12 @@ Download YouTube Music playlists for offline listening on Android. Play them on 
 
 **[Download Void for Android](https://github.com/mephistoggz/void-mobile/releases/latest/download/Void.apk)**
 
+## Void 1.3.1
+
+Swipe through 20-second song previews based on your listening history. Identify nearby music with an 8-second microphone sample. YouTube Music history syncs both ways by default when signed in. Manage it in Settings → Account.
+
+When you start identification, only an acoustic fingerprint is sent to Shazam. Previews and local files are excluded from YouTube Music uploads. Online songs played for at least 30 seconds are reported when paused, changed or finished.
+
 ## Getting started
 
 1. Open the downloaded APK on a phone running Android 8.0 or later.

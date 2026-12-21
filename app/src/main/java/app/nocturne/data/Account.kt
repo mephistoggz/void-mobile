@@ -18,6 +18,10 @@ import kotlinx.coroutines.withContext
 
 data class AccountState(
     val signedIn: Boolean = false,
+    val history: List<Track> = emptyList(),
+    val reading: Boolean = false,
+    val readFailed: Boolean = false,
+    val sendFailed: Boolean = false,
     val busy: Boolean = false,
     val problem: Issue.Kind? = null,
     /** The libraries to choose from, while the user is being asked which one to sync with. */
@@ -76,6 +80,7 @@ class Account(
     /** Called when the sign-in page reaches music.youtube.com. True once a session cookie is present. */
     fun adopt(cookie: String?): Boolean {
         val credentials = parse(cookie ?: "") ?: return false
+        resetHistory()
         api.credentials = credentials
         api.page = null
         api.authUser = 0
@@ -176,6 +181,7 @@ class Account(
         }
         val changed = !isCurrent(wanted)
         work?.cancel()
+        if (changed) resetHistory()
         api.page = wanted.page
         api.authUser = wanted.user
         settings.update { it.copy(accountPage = wanted.page.orEmpty(), accountUser = wanted.user, accountName = wanted.name) }
@@ -198,6 +204,7 @@ class Account(
     fun preview(choices: List<Identity>?, failed: String? = null) = _state.update { it.copy(choices = choices, askFailed = failed) }
 
     fun signOut() {
+        resetHistory()
         schedule?.cancel()
         work?.cancel()
         api.credentials = null
@@ -222,8 +229,70 @@ class Account(
         }
     }
 
+    private var reading: Job? = null
+    @Volatile private var historyGeneration = 0
+
+    /** Drop the previous channel's data, leaving the user's device preferences intact. */
+    private fun resetHistory() {
+        historyGeneration++
+        reading?.cancel()
+        reading = null
+        _state.update { it.copy(history = emptyList(), reading = false, readFailed = false, sendFailed = false) }
+    }
+
+    fun readHistory(on: Boolean) {
+        if (!on) {
+            settings.update { it.copy(readHistory = false, sendHistory = false) }
+            resetHistory()
+            return
+        }
+        if (!signedIn) return
+        settings.update { it.copy(readHistory = true) }
+        refreshHistory()
+    }
+
+    fun sharePlays(on: Boolean) {
+        historyGeneration++
+        settings.update { it.copy(sendHistory = on && signedIn && it.readHistory) }
+        _state.update { it.copy(sendFailed = false) }
+    }
+
+    private fun refreshHistory() {
+        if (!signedIn || state.value.questioning || !settings.value.readHistory || reading?.isActive == true) return
+        _state.update { it.copy(reading = true, readFailed = false) }
+        reading = scope.launch {
+            try {
+                val recent = withContext(Dispatchers.IO) { api.musicHistory() }
+                if (isActive) _state.update { it.copy(history = recent, reading = false) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (isActive) _state.update { it.copy(reading = false, readFailed = true) }
+            }
+        }
+    }
+
+    fun onPlay(track: Track) {
+        val id = track.video ?: return
+        val generation = historyGeneration
+        fun enabled() = signedIn && !state.value.questioning && settings.value.readHistory &&
+            settings.value.sendHistory && generation == historyGeneration
+        if (!enabled()) return
+        scope.launch {
+            try {
+                api.reportPlay(id, ::enabled)
+                if (enabled()) _state.update { it.copy(sendFailed = false) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (enabled()) _state.update { it.copy(sendFailed = true) }
+            }
+        }
+    }
+
     fun sync() {
         if (!_state.value.signedIn) return
+        refreshHistory()
         if (_state.value.busy) {
             again = true
             return

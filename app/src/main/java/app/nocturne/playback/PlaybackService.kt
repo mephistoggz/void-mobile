@@ -314,7 +314,10 @@ class PlaybackService : MediaLibraryService() {
             val ms = (now - heardSince).coerceIn(0, 4 * 3600_000L)
             heardMs += ms
             val counts = !heardCounted && heardMs >= 30_000
-            if (counts) heardCounted = true
+            if (counts) {
+                heardCounted = true
+                app.account.onPlay(track)
+            }
             app.stats.add(track, (ms / 1000).toInt(), counts)
         }
         heardSince = if (!final && player.isPlaying) now else 0

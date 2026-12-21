@@ -19,6 +19,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
@@ -301,6 +302,39 @@ class Innertube(
     // endregion
     // region Account
 
+    /** Recent shelves only. Keep this separate from the local diary and its play counts. */
+    suspend fun musicHistory(): List<Track> {
+        if (credentials == null) throw Issue(Issue.Kind.SignedOut)
+        val reply = call(buildJsonObject { put("browseId", "FEmusic_history") })
+        return historyRows(reply)
+    }
+
+    /** Report a real play only when enabled. Bind both requests to the same selected channel. */
+    suspend fun reportPlay(id: String, enabled: () -> Boolean) {
+        val c = credentials ?: return
+        val channel = page
+        val user = authUser
+        fun current() = enabled() && credentials === c && page == channel && user == authUser
+        if (!current() || valid(id, true) == null) return
+        val player = call(buildJsonObject { put("videoId", id) }, path = "player")
+        val tracking = first("videostatsPlaybackUrl", (player as? JsonObject)?.get("playbackTracking")) as? JsonObject
+        val base = trackingUrl(string(tracking?.get("baseUrl"))) ?: throw Issue(Issue.Kind.Write)
+        val url = base.newBuilder().setQueryParameter("ver", "2").setQueryParameter("c", "WEB_REMIX")
+            .setQueryParameter("cpn", java.util.UUID.randomUUID().toString().replace("-", "").take(16)).build()
+        withContext(Dispatchers.IO) {
+            coroutineContext.ensureActive()
+            if (!current()) return@withContext
+            val request = Request.Builder().url(url)
+                .header("User-Agent", USER_AGENT).header("Origin", "https://music.youtube.com")
+                .header("Referer", "https://music.youtube.com/")
+                .header("Cookie", c.cookie).header("Authorization", authorization(c.sapisid, System.currentTimeMillis() / 1000))
+                .header("X-Goog-AuthUser", user.toString())
+                .apply { if (channel != null) header("X-Goog-PageId", channel) }.build()
+            http.newBuilder().followRedirects(false).retryOnConnectionFailure(false).build()
+                .newCall(request).execute().use { if (it.code != 204) throw Issue(Issue.Kind.Write) }
+        }
+    }
+
     // Writes to the signed-in account. These change the user's real YouTube Music library.
     private suspend fun write(path: String, body: JsonObject): JsonObject? {
         if (credentials == null) throw Issue(Issue.Kind.SignedOut)
@@ -442,6 +476,25 @@ class Innertube(
         private val SIZE = Regex("=w\\d+-h\\d+.*$")
         // "Song • Artist • Album": the first part names the kind of result in mixed lists.
         private val KINDS = setOf("song", "video", "şarkı", "episode", "bölüm")
+
+        internal fun trackingUrl(raw: String?) = raw?.toHttpUrlOrNull()?.takeIf {
+            it.isHttps && it.port == 443 && it.host in setOf("music.youtube.com", "www.youtube.com") &&
+                it.username.isEmpty() && it.password.isEmpty() && it.encodedPath == "/api/stats/playback"
+        }
+
+        internal fun historyRows(reply: JsonElement): List<Track> {
+            val list = first("sectionListRenderer", reply) as? JsonObject ?: throw Issue(Issue.Kind.Browse)
+            val rows = list["contents"] as? JsonArray ?: throw Issue(Issue.Kind.Browse)
+            if (first("musicNotifierShelfRenderer", rows) != null) throw Issue(Issue.Kind.Browse)
+            val songs = rows.flatMap { row ->
+                val shelf = (row as? JsonObject)?.get("musicShelfRenderer") as? JsonObject
+                (shelf?.get("contents") as? JsonArray).orEmpty().mapNotNull {
+                    ((it as? JsonObject)?.let { r -> item(r, null) } as? Item.Song)?.track
+                }
+            }.distinctBy { it.id }
+            if (songs.isEmpty() && rows.isNotEmpty()) throw Issue(Issue.Kind.Browse)
+            return songs
+        }
 
         fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(12, TimeUnit.SECONDS)
