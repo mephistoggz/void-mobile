@@ -60,9 +60,10 @@ fun ExploreScreen(env: RowEnv) {
         ScreenHeader(s.explore, onBack = { env.model.back() })
         TabRow(selectedTabIndex = tab, containerColor = Color.Transparent) {
             Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(s.explore) })
-            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(s.charts) })
+            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(if (s.turkish) "Yeniler" else "New") })
+            Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text(s.charts) })
         }
-        BrowseContent(if (tab == 0) EXPLORE else CHARTS, env)
+        if (tab == 0) DailyDiscovery(env) else BrowseContent(if (tab == 1) EXPLORE else CHARTS, env)
     }
 }
 

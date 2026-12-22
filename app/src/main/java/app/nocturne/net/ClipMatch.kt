@@ -19,7 +19,7 @@ object ClipMatch {
     private val wrongCut = listOf("cover", "remix", "slowed", "sped up", "speed up", "live", "canli",
         "karaoke", "reaction", "nightcore", "mashup", "instrumental", "acoustic", "akustik")
     private val audioOnly = listOf("lyrics", "lyric", "sozleri", "audio", "visualizer", "sarki sozu")
-    private val anime = listOf("amv", "a m v", "anime", "animemix", "animeedit", "animasyonlu", "mad")
+    private val anime = listOf("amv", "a m v", "anime", "animemix", "animeedit", "anime music video", "amvedit")
     private val music = listOf("music video", "muzik videosu", "video klip", "klip", "mv", "m v", "videoclip", "video clip")
     private val portrait = listOf("vertical", "dikey", "portrait", "9 16", "shorts")
 
@@ -48,8 +48,9 @@ object ClipMatch {
             val owner = words(candidate.artist)
             val channel = artist(candidate).replace(" ", "") == by.replace(" ", "") && !owner.endsWith(" topic")
             val credited = channel || contains(text, by)
-            val amv = text.hasAny(anime) || contains(owner, "amv") || contains(text, "amvedit")
+            val amv = text.hasAny(anime)
             if (amv != (mode == FeedMode.Amv)) return@mapNotNull null
+            if (text.hasAny(audioOnly) || owner.endsWith(" topic")) return@mapNotNull null
             if (wrongCut.any { contains(text, it) && !contains(original, it) }) return@mapNotNull null
             val marked = text.hasAny(music) || contains(text, "video")
             val official = marked && (contains(text, "official") || contains(text, "resmi"))

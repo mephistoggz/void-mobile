@@ -73,7 +73,7 @@ class Library(private val file: File) {
 
     fun previewed(track: Track) = change { d ->
         val key = Discovery.songKey(track.title, track.artist)
-        d.copy(
+        d.add(track).copy(
             previewIds = (listOf(track.id) + (d.previewIds - track.id)).take(1000),
             previewKeys = (listOf(key) + (d.previewKeys - key)).take(1000),
         )
@@ -137,9 +137,12 @@ class Library(private val file: File) {
         else d.copy(recentLists = (listOf(list) + d.recentLists.filter { it.id != list.id || it.kind != list.kind }).take(12))
     }
 
+    fun interest(track: Track, like: Boolean) = change { Discovery.rate(it.add(track), track, like) }
+    fun clearPreviews() = change { it.copy(previewIds = emptyList(), previewKeys = emptyList()) }
+
     fun feedback(pick: Pick, playedMs: Long) = change { Discovery.feedback(it, pick, playedMs) }
 
-    fun clearHistory() = change { it.copy(history = emptyList(), artistFeedback = emptyMap(), previewIds = emptyList(), previewKeys = emptyList()) }
+    fun clearHistory() = change { it.copy(history = emptyList(), artistFeedback = emptyMap(), interests = emptyMap(), previewIds = emptyList(), previewKeys = emptyList()) }
     fun clearSearches() = change { it.copy(searches = emptyList()) }
 
     /** Forgets a track everywhere. The caller deletes its downloaded file. */

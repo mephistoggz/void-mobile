@@ -67,6 +67,7 @@ sealed interface Screen {
     }
     data object Favorites : Screen { override val key = "favorites" }
     data object Explore : Screen { override val key = "explore" }
+    data object FlowHistory : Screen { override val key = "flow-history" }
     data object History : Screen { override val key = "history" }
     data object Downloads : Screen { override val key = "downloads" }
     data object LocalFiles : Screen { override val key = "files" }
@@ -462,6 +463,7 @@ class AppModel(val app: NocturneApp) : ViewModel() {
             if (open && !showFeed) select(Tab.Flow)
             else if (!open && showFeed) select(previousTab)
         }
+    var tileIdentify by mutableStateOf(false)
     var showIdentify by mutableStateOf(false)
     var showRecap by mutableStateOf(false)
     var recapSpan by mutableStateOf(Span.Year)

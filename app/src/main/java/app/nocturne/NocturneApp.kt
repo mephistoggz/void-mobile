@@ -71,6 +71,13 @@ class NocturneApp : Application(), ImageLoaderFactory {
     }
 
     /** Search and browse results come back in the app's language and the phone's region. */
+    fun audioQuality(): app.nocturne.data.AudioQuality {
+        val network = getSystemService(android.net.ConnectivityManager::class.java)
+        val wifi = network?.getNetworkCapabilities(network.activeNetwork)
+            ?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true
+        return if (wifi) settings.value.wifiQuality else settings.value.mobileQuality
+    }
+
     fun applyLanguage() {
         innertube.language = if (strings.turkish) "tr" else "en"
         innertube.country = Locale.getDefault().country.takeIf { it.length == 2 } ?: "US"

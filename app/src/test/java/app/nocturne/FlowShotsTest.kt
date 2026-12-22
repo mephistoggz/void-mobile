@@ -26,6 +26,7 @@ import android.content.ComponentName
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import app.nocturne.playback.PlaybackService
+import app.nocturne.playback.PlayerWidget
 import org.junit.rules.ExternalResource
 import org.robolectric.Shadows.shadowOf
 import android.graphics.Bitmap
@@ -88,6 +89,54 @@ class FlowShotsTest {
         captureScreenRoboImage("build/shots/Void-$name.png")
     }
 
+    @Test fun allTimeCombinesSongsWithoutAttribution() {
+        val songs = (0 until 150).map { i -> Track("sample-" + i, "Şarkı " + i, "Sanatçı " + i % 15) }
+        val local = songs.take(100)
+        rule.runOnUiThread {
+            app.settings.update { it.copy(language = "tr", onboarded = true, suggestions = false, autoUpdate = false) }
+            app.stats.replace(StatsData(
+                days = mapOf("2026-10-12" to DayLog(local.associate { it.id to 36 }, local.associate { it.id to 1 })),
+                songs = local.associate { it.id to Heard(it.title, it.artist) }
+            ))
+            val session = app.account.state as kotlinx.coroutines.flow.MutableStateFlow<AccountState>
+            session.value = AccountState(history = songs.drop(70).take(40), older = songs.drop(70))
+            model.recapSpan = Span.All
+            model.showRecap = true
+        }
+        rule.mainClock.advanceTimeBy(1200)
+        rule.waitForIdle()
+        repeat(12) {
+            if (rule.onAllNodesWithText("farklı şarkı").fetchSemanticsNodes().isEmpty()) {
+                rule.onRoot().performTouchInput { click() }
+                rule.mainClock.advanceTimeBy(1450)
+                rule.waitForIdle()
+            }
+        }
+        rule.onNodeWithText("150").assertIsDisplayed()
+        rule.onNodeWithText("15").assertIsDisplayed()
+        rule.onNodeWithText("YouTube Music", substring = true).assertDoesNotExist()
+        shot("Ozet")
+        rule.runOnUiThread {
+            model.showRecap = false
+            val session = app.account.state as kotlinx.coroutines.flow.MutableStateFlow<AccountState>
+            session.value = AccountState()
+            app.stats.replace(StatsData())
+        }
+    }
+
+    @Test fun allWidgetLayoutsApplyAndRespectOpacity() {
+        rule.runOnUiThread {
+            for (opacity in listOf(0, 100)) {
+                app.settings.update { it.copy(widgetOpacity = opacity) }
+                for (layout in listOf(R.layout.widget_player, R.layout.widget_cover, R.layout.widget_mini)) {
+                    val view = PlayerWidget.views(app, layout)
+                        .apply(rule.activity, android.widget.FrameLayout(rule.activity))
+                    check(view.findViewById<android.widget.ImageView>(R.id.widget_panel).imageAlpha == opacity * 255 / 100)
+                }
+            }
+        }
+    }
+
     @Test fun tabsAndPreview() {
         val folder = File(System.getProperty("void.fixtures") ?: "")
         assumeTrue(File(folder, "4NRXx6U8ABQ.jpg").exists())
@@ -106,9 +155,29 @@ class FlowShotsTest {
             model.pages[Screen.Browse("FEmusic_explore", null, "").key] = PageState.Ready(page)
         }
         rule.mainClock.advanceTimeBy(1000)
+        rule.onNodeWithText("Favoriler").assertDoesNotExist()
+        rule.onNodeWithText("İndirilenler").assertDoesNotExist()
         shot("Ana-Sayfa")
-        rule.onNodeWithText("Keşfet").performClick()
-        shot("Kesfet")
+        rule.runOnUiThread { model.open(Screen.Settings) }
+        shot("Ayarlar")
+        rule.onNodeWithText("Wi-Fi ses kalitesi").performScrollTo().performClick()
+        rule.onNodeWithText("Kayıpsız").assertIsDisplayed()
+        shot("Kalite")
+        rule.onNodeWithText("Tasarruf").performClick()
+        rule.waitForIdle()
+        check(app.settings.value.wifiQuality == AudioQuality.Saver)
+        rule.runOnUiThread {
+            model.back()
+            songs.forEach { app.library.previewed(it) }
+            model.open(Screen.FlowHistory)
+        }
+        shot("Gecmis")
+        rule.runOnUiThread { model.back() }
+        rule.waitForIdle()
+        rule.onNodeWithText("Keşif").performClick()
+        shot("Kesif")
+        rule.onNodeWithText("Yeniler").performClick()
+        shot("Yeniler")
         rule.onAllNodesWithContentDescription("Çalma listesine ekle")[0].performClick()
         rule.onNodeWithText("Vazgeç").performClick()
         rule.runOnUiThread { model.back() }
@@ -143,6 +212,7 @@ class FlowShotsTest {
         check(model.tab == Tab.Library)
         val clipFrame = android.graphics.BitmapFactory.decodeFile(File(folder, "4NRXx6U8ABQ.jpg").path)
         val amvFrame = android.graphics.BitmapFactory.decodeFile(File(folder, "x1CqwZ-hZFg.jpg").path)
+        val speeds = mutableListOf<Boolean>()
         var stopped by mutableStateOf(false)
         var lightFeed by mutableStateOf(false)
         rule.runOnUiThread {
@@ -157,6 +227,8 @@ class FlowShotsTest {
                         Box(Modifier.fillMaxSize()) {
                             FlowCard(env, Pick(track, if (mode == FeedMode.Amv) "MGMT" else "Daft Punk"), frame ?: env.cover(track),
                                 if (mode == FeedMode.Amv) .62f else .37f, stopped, false, false, false, { stopped = !stopped }, {},
+                                speed = { speeds += it },
+                                interest = { model.library.interest(track, it) },
                                 video = if (frame == null) null else ({
                                     ClipWindow(frame.width.toFloat() / frame.height) { bounds ->
                                         Image(frame.asImageBitmap(), null, bounds, contentScale = ContentScale.Crop)
@@ -170,6 +242,14 @@ class FlowShotsTest {
             }
         }
         shot("Klip")
+        rule.onNodeWithContentDescription("Öneri tercihleri").performClick()
+        shot("Tercih")
+        rule.onNodeWithText("İlgileniyorum").performClick()
+        rule.waitForIdle()
+        check(app.library.data.interests[clip.id] == true)
+        rule.onRoot().performTouchInput { longClick(durationMillis = 900) }
+        rule.waitForIdle()
+        check(speeds == listOf(true, false))
         rule.runOnUiThread { lightFeed = true }
         rule.mainClock.advanceTimeBy(3000)
         shot("Klip-Light")
@@ -228,6 +308,18 @@ class FlowShotsTest {
         // Robolectric keeps an active EditText window busy. Drive frames explicitly
         // and use the actual dialog semantics to exercise the confirmation action.
         rule.onNodeWithText(verse[1]).assertIsDisplayed()
+        rule.onNodeWithText("Okunuş").performClick()
+        rule.waitUntil(15000) { rule.onAllNodesWithText(verse[1]).fetchSemanticsNodes().isEmpty() }
+        shot("Okunus")
+        rule.onNodeWithText("Orijinal").performClick()
+        rule.onNodeWithContentDescription("Söz paylaş").performClick()
+        shot("Paylas")
+        rule.onNodeWithText(Strings(true).close).performClick()
+        rule.runOnUiThread {
+            val image = lyricImage(normal, verse.take(3).joinToString("\n"))
+            File("build/shots/Void-Kart.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            image.recycle()
+        }
         rule.onNodeWithText("Sözleri çevir").performClick()
         repeat(8) {
             rule.mainClock.advanceTimeBy(100)

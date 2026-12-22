@@ -38,6 +38,23 @@ internal fun SyncedLyrics(
     val prefs = env.model.settings
     val locale = remember(s.turkish) { if (s.turkish) Locale.forLanguageTag("tr") else Locale.ENGLISH }
     var enabled by remember(id) { mutableStateOf(false) }
+    var pronunciation by remember(id) { mutableStateOf(false) }
+    var share by remember(id) { mutableStateOf(false) }
+    var spoken by remember(id, lines, pronunciation) { mutableStateOf<Map<Int, String>?>(null) }
+    val reading = if (s.turkish) "Okunuş" else "Turkish reading"
+    val shareLabel = if (s.turkish) "Söz paylaş" else "Share lyrics"
+    LaunchedEffect(id, lines, pronunciation) {
+        if (pronunciation) {
+            try {
+                val output = app.nocturne.net.Pronunciation.read(env.model.app, lines)
+                if (lines.all { it.text.equals(output[it.id], ignoreCase = true) }) {
+                    env.model.say(if (s.turkish) "Bu dil için okunuş bulunamadı" else "Reading unavailable for this language")
+                    pronunciation = false
+                } else spoken = output
+            } catch (e: CancellationException) { throw e }
+              catch (_: Exception) { pronunciation = false; env.model.say(s.retry) }
+        }
+    }
     var choose by rememberSaveable(id) { mutableStateOf(false) }
     var source by rememberSaveable(id) { mutableStateOf<String?>(null) }
     var target by rememberSaveable { mutableStateOf(prefs.value.lyricTarget.ifBlank { locale.language }) }
@@ -69,7 +86,10 @@ internal fun SyncedLyrics(
             }
         }
     }
-    LaunchedEffect(active, translated, id) {
+    val display = if (pronunciation) spoken else translated
+    if (share) LyricShare(env, lines.map { display?.get(it.id) ?: it.text },
+        lines.indexOfFirst { it.id == active }.takeIf { it >= 0 }) { share = false }
+    LaunchedEffect(active, display, id) {
         if (active != null && !list.isScrollInProgress) list.animateScrollToItem((active - 2).coerceAtLeast(0))
     }
     Column(Modifier.fillMaxSize()) {
@@ -80,11 +100,16 @@ internal fun SyncedLyrics(
                 Text(if (enabled) languageName(target, locale) else s.translate, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Icon(Icons.Rounded.ArrowDropDown, null)
             }
+            if (!enabled) TextButton(onClick = { pronunciation = !pronunciation }) {
+                Text(if (pronunciation) s.originalLyrics else reading)
+            }
+            IconButton(onClick = { share = true }) { Icon(Icons.Rounded.Share, shareLabel) }
             if (enabled) {
                 if (failed) IconButton(onClick = { attempt++ }) { Icon(Icons.Rounded.Refresh, s.retry) }
                 TextButton(onClick = { enabled = false }) { Text(s.originalLyrics) }
             }
         }
+        if (pronunciation && spoken == null) LinearProgressIndicator(Modifier.fillMaxWidth())
         status?.let { message ->
             if (!failed) LinearProgressIndicator(Modifier.fillMaxWidth())
             Text(message, Modifier.padding(vertical = 6.dp), style = MaterialTheme.typography.bodySmall)
@@ -93,7 +118,7 @@ internal fun SyncedLyrics(
             items(lines, key = { it.id }) { line ->
                 // Punctuation and musical cues are not sent to the translator.
                 Text(
-                    text = translated?.get(line.id) ?: line.text,
+                    text = display?.get(line.id) ?: line.text,
                     modifier = Modifier.fillMaxWidth().clickable(enabled = line.time != null) {
                         line.time?.let { env.model.player.seek((it * 1000).toLong()) }
                     }.padding(vertical = 9.dp, horizontal = 4.dp),
@@ -111,6 +136,7 @@ internal fun SyncedLyrics(
         source = from
         target = to
         prefs.update { it.copy(lyricTarget = to) }
+        pronunciation = false
         enabled = true
         choose = false
         attempt++

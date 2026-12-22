@@ -1,6 +1,6 @@
 {
-  "version": "1.4.0",
-  "apk": "https://github.com/mephistoggz/void-mobile/raw/main/release/Void-1.4.0.apk",
-  "notes": "Discover new music with 20-second audio, music video and AMV previews in Flow. Tap to pause, double-tap to like, or save a song to a playlist. Swipe between tabs and translate lyrics on demand without downloading a language pack.",
-  "notes_tr": "Akış’ta Normal, Klip ve AMV modlarıyla yeni şarkıları keşfet. Tek dokunuşla duraklat, çift dokunuşla beğen veya şarkıyı listene ekle. Sekmeler arasında kaydırarak geç. Dil paketi indirmeden şarkı sözlerini çevirebilirsin."
+  "version": "1.5.0",
+  "apk": "https://github.com/mephistoggz/void-mobile/raw/main/release/Void-1.5.0.apk",
+  "notes": "Flow preloads clips and AMVs. Hold for 2× playback, tune suggestions and revisit Flow history. Explore daily picks, Turkish lyric readings, shareable lyric cards, new widgets, icons and audio quality settings. All-time totals include available YouTube Music history.",
+  "notes_tr": "Akış’ta klipler ve AMV’ler önceden hazırlanıyor. Basılı tutarak 2× hızda izle, önerilerini düzenle ve Akış geçmişine dön. Keşif, sözlerin Türkçe okunuşu, söz paylaşımı, yeni widget’lar, simgeler ve ses kalitesi seçenekleri eklendi. Tüm zamanlar özeti erişilebilen YouTube Music geçmişini de içeriyor."
 }

@@ -11,14 +11,15 @@ class Strings(val turkish: Boolean) {
     // Navigation
     val home get() = t("Home", "Ana Sayfa")
     val search get() = t("Search", "Ara")
-    val explore get() = t("Explore", "Keşfet")
+    val explore get() = t("Discover", "Keşif")
     val charts get() = t("Charts", "Listeler")
     val library get() = t("Library", "Arşiv")
     val settings get() = t("Settings", "Ayarlar")
     val back get() = t("Back", "Geri")
 
+    val flowHistory get() = t("Flow history", "Akış geçmişi")
     val flowTitle get() = t("Flow", "Akış")
-    val exploreHint get() = t("New music & charts", "Yeniler ve listeler")
+    val exploreHint get() = t("Daily picks", "Günlük öneriler")
     val clipMode get() = t("Clip", "Klip")
     val coverOnly get() = t("Audio only", "Sadece ses")
     val saveSong get() = t("Add to playlist", "Listeye ekle")
@@ -39,7 +40,7 @@ class Strings(val turkish: Boolean) {
     val notFound get() = t("No match. Move closer to the music and try again.", "Eşleşme yok. Müziğe biraz daha yaklaşarak tekrar dene.")
     val identifyError get() = t("Couldn’t reach the recognition service.", "Şarkı tanıma servisine ulaşılamadı.")
     val readHistory get() = t("YouTube Music history", "YouTube Music geçmişi")
-    val readNote get() = t("Show recent plays in History and use them for suggestions. Turn off to forget them.", "Son dinlediklerini Geçmiş’te göster ve önerilerde kullan. Kapatınca alınan geçmiş silinir.")
+    val readNote get() = t("Use available history for suggestions and all-time recap. Turn off to forget it.", "Erişilebilen geçmişi önerilerde ve Tüm zamanlar özetinde kullan. Kapatınca alınan geçmiş silinir.")
     val sendHistory get() = t("Share plays with YouTube Music", "Dinlediklerimi YouTube Music’e gönder")
     val sendNote get() = t("When you pause or change songs, send plays of at least 30 seconds. Excludes previews and local files.", "Duraklatınca veya şarkı değişince en az 30 saniyelik dinlemeleri gönder. Önizlemeler ve yerel dosyalar hariç.")
     val historyProblem get() = t("Couldn’t refresh history. Try syncing again.", "Geçmiş yenilenemedi. Tekrar eşitlemeyi dene.")
@@ -450,7 +451,7 @@ class Strings(val turkish: Boolean) {
     fun recapTitle(span: app.nocturne.data.Span, year: Int, month: Int) = when (span) {
         app.nocturne.data.Span.Month -> if (turkish) "${monthName(month)} özetin" else "Your ${monthName(month)}"
         app.nocturne.data.Span.Year -> if (turkish) "$year özetin" else "Your $year"
-        app.nocturne.data.Span.All -> if (turkish) "Void'daki tüm zamanların" else "All your time in Void"
+        app.nocturne.data.Span.All -> if (turkish) "Tüm zamanların" else "All your time in Void"
     }
     val recapIntro get() = t("Here is what you listened to.", "Neler dinlediğine bir bakalım.")
     /** Capitals the way the language writes them: i becomes İ in Turkish. */
@@ -459,7 +460,7 @@ class Strings(val turkish: Boolean) {
     fun recapParts(span: app.nocturne.data.Span, year: Int, month: Int): Pair<String, String> = when (span) {
         app.nocturne.data.Span.Month -> monthName(month) to t("in review", "özetin")
         app.nocturne.data.Span.Year -> "$year" to t("in review", "özetin")
-        app.nocturne.data.Span.All -> t("All time", "Tüm zamanlar") to t("in Void", "Void'da")
+        app.nocturne.data.Span.All -> t("All time", "Tüm zamanlar") to t("in review", "özetin")
     }
     fun firstSong(span: app.nocturne.data.Span) = when (span) {
         app.nocturne.data.Span.Month -> t("You started the month with", "Aya bununla başladın")

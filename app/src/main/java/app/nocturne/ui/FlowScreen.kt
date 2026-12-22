@@ -16,6 +16,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.nocturne.playback.Preview
+import app.nocturne.playback.Film
+import app.nocturne.playback.findFilm
 import androidx.compose.ui.draw.alpha
 import app.nocturne.data.FeedMode
 import app.nocturne.data.Discovery
@@ -30,17 +32,30 @@ fun FlowScreen(env: RowEnv) {
     val account by env.model.account.state.collectAsStateWithLifecycle()
     val model = env.model
     val prefs by model.settings.state.collectAsStateWithLifecycle()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val was = remember { model.player.state.value }
+    var startFull by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) {
+        if (was.playing || was.loading) model.player.pause()
+        onDispose {
+            if (!startFull && (was.playing || was.loading) && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                && model.player.state.value.current?.id == was.current?.id) model.player.resume()
+        }
+    }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        key(account.history, account.reading && account.history.isEmpty()) {
+        key(prefs.feedMode, account.history, account.reading && account.history.isEmpty()) {
             if (account.reading && account.history.isEmpty())
                 CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
-            else PreviewFeed(env, account.history, prefs.feedMode)
+            else PreviewFeed(env, account.history, prefs.feedMode) { startFull = true }
         }
-        FlowHeader(prefs.feedMode, { mode -> model.settings.update { it.copy(feedMode = mode) } }, { model.showFeed = false })
+        FlowHeader(prefs.feedMode, { mode -> model.settings.update { it.copy(feedMode = mode) } }, { model.showFeed = false }) {
+            model.showFeed = false
+            model.open(Screen.FlowHistory)
+        }
     }
 }
 
-private suspend fun radio(model: AppModel, seed: Track): Pair<Track, List<Track>> {
+internal suspend fun radio(model: AppModel, seed: Track): Pair<Track, List<Track>> {
     val api = model.app.innertube
     val id = if (seed.isLocal || seed.id.startsWith("local:")) {
         api.searchSongs(seed.artist + " " + seed.title).firstOrNull()?.video
@@ -50,7 +65,7 @@ private suspend fun radio(model: AppModel, seed: Track): Pair<Track, List<Track>
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-private fun PreviewFeed(env: RowEnv, remote: List<Track>, mode: FeedMode) {
+private fun PreviewFeed(env: RowEnv, remote: List<Track>, mode: FeedMode, onFull: () -> Unit) {
     val model = env.model
     val s = LocalStrings.current
     val library by model.library.state.collectAsStateWithLifecycle()
@@ -59,10 +74,28 @@ private fun PreviewFeed(env: RowEnv, remote: List<Track>, mode: FeedMode) {
     var cursor by remember { mutableIntStateOf(0) }
     var failure by remember { mutableStateOf(false) }
     var retry by remember { mutableIntStateOf(0) }
+    val films = remember { mutableMapOf<String, Film>() }
+    val attempted = remember { mutableListOf<Track>() }
+    var finished by remember { mutableStateOf(false) }
     val pager = rememberPagerState { picks.size + 1 }
     val page = pager.settledPage
     // Fetch a small group of radios ahead of the last card. Never substitute unrelated charts.
     LaunchedEffect(retry) {
+        finished = false
+        val queue = Channel<Pick>(3)
+        val workers = if (mode == FeedMode.Normal) emptyList() else List(3) {
+            launch {
+                for (pick in queue) {
+                    snapshotFlow { pager.settledPage >= picks.size - 3 }.first { it }
+                    val film = withTimeoutOrNull(12000) { findFilm(model.app, pick.track, mode) } ?: continue
+                    if (films.values.none { it.candidate.id == film.candidate.id }) {
+                        films[pick.track.id] = film
+                        picks.add(pick)
+                    }
+                }
+            }
+        }
+        val firstCursor = cursor
         while (cursor < seeds.size && !failure) {
             snapshotFlow { pager.settledPage >= picks.size - 4 }.first { it }
             val batch = seeds.drop(cursor).take(3)
@@ -78,11 +111,14 @@ private fun PreviewFeed(env: RowEnv, remote: List<Track>, mode: FeedMode) {
             var succeeded = false
             val remaining = mutableListOf<Pair<Track, List<Track>>>()
             suspend fun append(radios: List<Pair<Track, List<Track>>>, limit: Int = Int.MAX_VALUE) {
-                val existing = picks.map { it.track }
+                val existing = attempted.toList()
                 val fresh = withContext(Dispatchers.Default) {
                     Discovery.mix(model.library.data, model.app.stats.data, remote, radios, existing)
                 }
-                picks.addAll(fresh.take(limit))
+                for (pick in fresh.take(minOf(limit, 24))) {
+                    attempted.add(pick.track)
+                    if (mode == FeedMode.Normal) picks.add(pick) else queue.send(pick)
+                }
             }
             repeat(batch.size) {
                 val result = ready.receive() ?: return@repeat
@@ -93,22 +129,17 @@ private fun PreviewFeed(env: RowEnv, remote: List<Track>, mode: FeedMode) {
             if (!succeeded) { failure = true; break }
             append(remaining)
             cursor += batch.size
+            if (mode != FeedMode.Normal && cursor - firstCursor >= 6 && picks.isEmpty()) break
         }
+        queue.close()
+        workers.joinAll()
+        finished = true
     }
 
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val was = remember { model.player.state.value }
     var foreground by remember { mutableStateOf(false) }
-    var startFull by remember { mutableStateOf(false) }
     var consecutiveFailures by remember { mutableIntStateOf(0) }
     var attempt by remember { mutableIntStateOf(0) }
-    DisposableEffect(Unit) {
-        if (was.playing || was.loading) model.player.pause()
-        onDispose {
-            if (!startFull && (was.playing || was.loading) && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-                && model.player.state.value.current?.id == was.current?.id) model.player.resume()
-        }
-    }
+    var menuOpen by remember(page, picks.getOrNull(page)?.track?.id) { mutableStateOf(false) }
     LifecycleResumeEffect(Unit) {
         foreground = true
         onPauseOrDispose { foreground = false }
@@ -116,34 +147,44 @@ private fun PreviewFeed(env: RowEnv, remote: List<Track>, mode: FeedMode) {
 
     // Keep the next composition when it becomes current. A prefetched card must never
     // play, request focus, write history or affect ranking until the page settles.
-    val visible = foreground && model.dialog == null && !model.showPlayer && !model.showRecap
-    var active: Preview? = null
+    val visible = foreground && !menuOpen && !model.showIdentify && model.dialog == null && !model.showPlayer && !model.showRecap
+    val slots = mutableMapOf<Int, Preview>()
     for (index in page..page + 1) {
         val pick = picks.getOrNull(index) ?: break
         val here = index == page
-        if (!here && (active?.preload != true || !foreground)) break
+        if (!here && !foreground) break
         key(pick.track.id, mode, attempt) {
             val slot = remember { Preview(model.app, pick.track, mode) }
-            if (here) active = slot
+            slots[index] = slot
             DisposableEffect(slot) { onDispose { slot.player.release() } }
-            LaunchedEffect(slot) { slot.prepare() }
+            LaunchedEffect(slot) { slot.prepare(films[pick.track.id]) }
+            val playable = slot.canStart
+            LaunchedEffect(slot, here, playable, visible) {
+                if (here && visible && !playable && mode != FeedMode.Normal) {
+                    delay(7000)
+                    snapshotFlow { pager.isScrollInProgress }.first { !it }
+                    if (!slot.canStart && !slot.ended) picks.remove(pick)
+                }
+            }
+            LaunchedEffect(slot, slot.unavailable, slot.broken) {
+                if (mode != FeedMode.Normal && (slot.unavailable || slot.broken)) {
+                    snapshotFlow { pager.isScrollInProgress }.first { !it }
+                    picks.remove(pick)
+                }
+            }
             LaunchedEffect(slot, slot.buffering, slot.stage, visible, slot.paused) {
                 if (slot.buffering && visible && !slot.paused) {
                     delay(slot.stage.timeoutMs)
                     if (slot.buffering) slot.recover()
                 }
             }
-            LaunchedEffect(here, visible, slot.paused, slot.broken) {
-                slot.onScreen = here && visible
-                if (here && visible && !slot.paused && !slot.broken) {
+            LaunchedEffect(here, visible, slot.paused, slot.broken, playable) {
+                if (here && playable && visible && !slot.paused && !slot.broken) {
                     slot.player.play()
                 } else slot.player.pause()
             }
             if (here) {
-                LaunchedEffect(slot) {
-                    delay(320)
-                    slot.preload = true
-                }
+                LaunchedEffect(slot, visible, slot.paused) { if (!visible || slot.paused) slot.speed(false) }
                 LaunchedEffect(slot, slot.broken, visible) {
                     if (slot.broken && visible && consecutiveFailures < 2) {
                         delay(1400)
@@ -188,53 +229,70 @@ private fun PreviewFeed(env: RowEnv, remote: List<Track>, mode: FeedMode) {
             }
         }
     }
-    val current = active
-    VerticalPager(state = pager, modifier = Modifier.fillMaxSize()) { index ->
+    VerticalPager(state = pager, beyondViewportPageCount = 1, modifier = Modifier.fillMaxSize()) { index ->
         val pick = picks.getOrNull(index)
         if (pick == null) {
             Column(Modifier.fillMaxSize().padding(36.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                 val message = when {
                     seeds.isEmpty() -> s.noSeeds
+                    !finished -> null
                     failure -> s.feedError
-                    cursor >= seeds.size -> s.noMore
+                    mode != FeedMode.Normal -> if (s.turkish) "Şu an başka uygun video bulunamadı." else "No more matching videos available."
+                    finished -> s.noMore
                     else -> null
                 }
                 if (message == null) CircularProgressIndicator(color = Color.White) else {
                     Text(message, color = Color.White, textAlign = TextAlign.Center)
                     Spacer(Modifier.height(18.dp))
                     Button(colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black), onClick = {
-                        if (failure) { failure = false; retry++ }
+                        if (failure || (mode != FeedMode.Normal && seeds.isNotEmpty())) {
+                            if (cursor >= seeds.size) { cursor = 0; attempted.clear() }
+                            failure = false
+                            retry++
+                        }
                         else { model.showFeed = false; model.select(Tab.Search) }
-                    }) { Text(if (failure) s.retry else s.searchMusic) }
+                    }) { Text(if (failure || (mode != FeedMode.Normal && seeds.isNotEmpty())) s.retry else s.searchMusic) }
                 }
             }
         } else {
             val track = pick.track
-            val slot = current.takeIf { page == index }
+            val slot = slots[index]
             var frame by remember(slot) { mutableStateOf<android.graphics.Bitmap?>(null) }
             val movie = slot?.visual
             val film = slot?.rendered == true
             FlowCard(env, pick, if (film) frame ?: env.cover(track) else env.cover(track),
                 progress = slot?.progress ?: 0f,
-                paused = slot?.paused == true, buffering = slot?.buffering == true,
-                broken = slot?.broken == true, fallback = mode != FeedMode.Normal && !film && slot?.buffering == false && !slot.searching,
+                paused = slot?.paused == true, buffering = slot?.buffering == true || slot?.canStart == false,
+                broken = slot?.broken == true, fallback = false,
                 toggle = {
                     if (slot != null) {
                         if (slot.broken) { consecutiveFailures = 0; attempt++ } else slot.paused = !slot.paused
                     }
                 },
                 full = {
-                    startFull = true
+                    onFull()
                     slot?.player?.pause()
                     model.showFeed = false
                     model.play(listOf(track))
                     model.showPlayer = true
                 },
-                showCover = !film,
+                speed = { if (index == page) slot?.speed(it) },
+                menu = { menuOpen = it },
+                interest = { positive ->
+                    model.library.interest(track, positive)
+                    if (!positive) {
+                        slot?.player?.pause()
+                        picks.remove(pick)
+                    } else model.say(if (s.turkish) "Benzer şarkılar daha sık önerilecek" else "More like this")
+                },
+                showCover = mode == FeedMode.Normal,
                 video = if (slot != null && movie != null) ({
                     key(movie) { ClipSurface(slot, movie) { frame = it } }
                 }) else null
             )
+            if (mode != FeedMode.Normal && !film) Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = Color.White)
+            }
         }
     }
 }

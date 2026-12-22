@@ -80,6 +80,18 @@ class Stats(private val file: File, private val zone: () -> ZoneId = { ZoneId.sy
 }
 
 /** The stretch of time a summary looks back over. */
+data class HistorySummary(val songs: Int, val artists: Int, val extra: List<Track>)
+
+fun historySummary(data: StatsData, remote: List<Track>): HistorySummary {
+    val ids = data.songs.keys.toMutableSet()
+    val keys = data.songs.values.mapTo(mutableSetOf()) { Discovery.songKey(it.title, it.artist) }
+    val artists = data.songs.values.mapTo(mutableSetOf()) { Discovery.songKey("", it.artist).removeSuffix("/") }
+    val unique = remote.distinctBy { it.id }.distinctBy { Discovery.songKey(it.title, it.artist) }
+    val extra = unique.filter { ids.add(it.id) && keys.add(Discovery.songKey(it.title, it.artist)) }
+    extra.forEach { artists.add(Discovery.songKey("", it.artist).removeSuffix("/")) }
+    return HistorySummary(keys.size, artists.count { it.isNotBlank() }, extra)
+}
+
 enum class Span { Month, Year, All }
 
 data class TopSong(val id: String, val song: Heard, val plays: Int, val seconds: Int)

@@ -90,6 +90,7 @@ fun SettingsScreen(env: RowEnv) {
             ThemeChoice(prefs.theme, Modifier.padding(horizontal = 16.dp)) { choice -> model.settings.update { it.copy(theme = choice) } }
 
             Label(s.appearance)
+            Personalize(model, prefs)
             Choice(
                 listOf(Appearance.System to s.system, Appearance.Light to s.light, Appearance.Dark to s.dark), prefs.appearance,
             ) { choice -> model.settings.update { it.copy(appearance = choice) } }
@@ -104,6 +105,7 @@ fun SettingsScreen(env: RowEnv) {
             SwitchRow(s.suggestions, s.suggestionsNote, prefs.suggestions) { on -> model.settings.update { it.copy(suggestions = on) } }
 
             Label(s.sound)
+            SoundQuality(model, prefs)
             GoRow(s.equalizer, equalizerSummary(prefs, s)) { model.open(Screen.Equalizer) }
             SwitchRow(s.normalize, s.normalizeNote, prefs.normalize) { on -> model.settings.update { it.copy(normalize = on) } }
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -290,7 +292,7 @@ private fun <T> Choice(options: List<Pair<T, String>>, selected: T, onPick: (T) 
 
 /** A row that leads somewhere, with what is chosen there shown on the right. */
 @Composable
-private fun GoRow(title: String, value: String, onClick: () -> Unit) {
+internal fun GoRow(title: String, value: String, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,

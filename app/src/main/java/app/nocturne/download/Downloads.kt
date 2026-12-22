@@ -126,14 +126,15 @@ class Downloads(
     private suspend fun fetch(track: Track) {
         dir.mkdirs()
         _active.update { it + (track.id to State.Running(0f)) }
-        var source = Streams.resolve(track.id, compatible = true)
+        val quality = (context.applicationContext as app.nocturne.NocturneApp).audioQuality()
+        var source = Streams.resolve(track.id, compatible = true, quality = quality)
         var part = File(dir, "${track.id}.${source.extension}.part")
         try {
             copy(source.url, part, track.id)
         } catch (e: Refused) {
             // The address may have expired or been bound to another network; ask for a new one once.
             Streams.invalidate(track.id)
-            source = Streams.resolve(track.id, compatible = true)
+            source = Streams.resolve(track.id, compatible = true, quality = quality)
             part = File(dir, "${track.id}.${source.extension}.part")
             copy(source.url, part, track.id)
         }

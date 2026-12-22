@@ -199,7 +199,7 @@ private fun ListRow(
 
 /** Play, shuffle and download for a whole page of songs. */
 @Composable
-private fun PlayRow(tracks: List<Track>, env: RowEnv, canDownload: Boolean, from: RecentList? = null, centered: Boolean = false) {
+internal fun PlayRow(tracks: List<Track>, env: RowEnv, canDownload: Boolean, from: RecentList? = null, centered: Boolean = false) {
     val model = env.model
     val s = LocalStrings.current
     Row(
@@ -271,6 +271,7 @@ fun HistoryScreen(env: RowEnv) {
         (library.resolve(library.history) + account.history).distinctBy { it.id }
     }
     TrackListPage(s.history, tracks, env, s.nothingHere, "hist", actions = {
+        IconButton(onClick = { model.open(Screen.FlowHistory) }) { Icon(Icons.Rounded.History, s.flowHistory) }
         if (account.history.isNotEmpty()) {
             IconButton(onClick = { model.account.sync() }) { Icon(Icons.Rounded.Sync, s.syncNow) }
         }
@@ -500,4 +501,19 @@ fun AccountListScreen(screen: Screen.AccountPlaylist, env: RowEnv) {
         target = { MenuTarget(it, accountList = list) },
         onReorder = { from, to, _ -> model.account.move(list, from, to) },
     )
+}
+
+@Composable
+internal fun FlowHistoryScreen(env: RowEnv) {
+    val s = LocalStrings.current
+    val data by env.model.library.state.collectAsStateWithLifecycle()
+    val tracks = remember(data.previewIds, data.tracks) { data.resolve(data.previewIds) }
+    var confirm by remember { mutableStateOf(false) }
+    TrackListPage(s.flowHistory, tracks, env, s.nothingHere, "flow-history", actions = {
+        if (tracks.isNotEmpty()) IconButton(onClick = { confirm = true }) { Icon(Icons.Rounded.DeleteSweep, s.clearHistory) }
+    })
+    if (confirm) androidx.compose.material3.AlertDialog(onDismissRequest = { confirm = false },
+        title = { Text(if (s.turkish) "Akış geçmişi silinsin mi?" else "Clear Flow history?") },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { env.model.library.clearPreviews(); confirm = false }) { Text(s.clearHistory) } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = { confirm = false }) { Text(s.close) } })
 }

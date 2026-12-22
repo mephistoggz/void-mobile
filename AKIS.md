@@ -1,10 +1,10 @@
-# Void Mobile 1.4.0
+# Void Mobile 1.5.0
 
-Void 1.4.0, 1.3.1 ile aynı anahtarla imzalandı. Paket adı `app.nocturne`, sürüm kodu 11. Uygulamayı kaldırmadan 1.3.1 üzerine kurabilirsin.
+Void 1.5.0, 1.4.0 ile aynı anahtarla imzalandı. Paket adı `app.nocturne`, sürüm kodu 12. Uygulamayı kaldırmadan güncelleyebilirsin.
 
 ## Akış
 
-Alt menüde **Ana Sayfa → Ara → Akış → Arşiv** sıralaması var. Ana sekmeler arasında sağa veya sola kaydırabilirsin. Keşfet, ana sayfada Şarkıyı bul’un yanında.
+Alt menüde **Ana Sayfa → Ara → Akış → Arşiv** sıralaması var. Ana sekmeler arasında sağa veya sola kaydırabilirsin. Keşif, ana sayfada Şarkıyı bul’un yanında.
 
 Akış’ta yukarı kaydırarak sonraki şarkıya, aşağı kaydırarak öncekine geç. Tek dokunuş duraklatır veya devam ettirir. Çift dokunuş favorilere ekler. Sağdaki kalbin altında yer alan **Listeye ekle** simgesiyle mevcut bir listeyi seçebilir veya yeni bir liste oluşturabilirsin. Liste seçimi sırasında önizleme durur. **Tamamını çal** ve liste işlemleri her zaman önerilen asıl kaydı kullanır.
 
@@ -16,9 +16,19 @@ Akış, uygulama temasından bağımsız olarak beyaz kontroller ve karartılmı
 
 Her önizleme en fazla 20 saniye sürer. Ses her modda önerilen şarkının kendisinden gelir. Video ayrı ve sessiz oynar. Kliplerin farklı girişleri veya kısa montajlar nedeniyle görüntü müziğe tam uymayabilir. Dikey videolar uygun olduğunda ekranı doldurur. Yatay videoların oranı korunur. Video çözünürlüğü ölçümsüz Wi-Fi’da en fazla 720p, diğer bağlantılarda en fazla 480p olur.
 
-Bir sonraki kart önceden hazırlanır. Klip ve AMV araması müziği bekletmez. Akış iki arama kalıbıyla en fazla üç farklı video adresini dener. Görüntü hazır olana kadar kapak görünür. Ses adresi çalışmazsa yenilenir ve ardından parçalı yayın denenir. Art arda iki hatalı kartı geçtikten sonra otomatik geçiş durur. Yeniden denemek için ekrana dokun.
+Klip ve AMV modlarında üç arama aynı anda yürütülebilir. Yalnızca eşleşen video adresi bulunan şarkılar sıraya alınır. Oynatıcı ses ve görüntüyü birlikte hazırlar. Görüntü alınamazsa kart atlanır. İlk açılış, hızla art arda kaydırma ve zayıf bağlantıda bekleme olabilir. Sonraki kartın hazırlanması mobil veri kullanabilir.
+
+Basılı tutarak geçici olarak 2× hızda oynat. Üç nokta menüsündeki **İlgileniyorum** ve **İlgilenmiyorum** seçimleri sonraki önerileri etkiler. İlgilenmediğin şarkı hemen geçilir. Sağ üstteki saatten **Akış geçmişi** açılır. Oynatılan son 1000 farklı önizleme tutulur. 1.4.0 dönemindeki kayıtların sadece bilgileri bulunanları görünebilir.
 
 İlk üç saniye içinde geçtiğin ve en az 18 saniye dinlediğin kartlar sonraki öneri gruplarını etkiler. Bu tercihler telefonda tutulur ve yerel dinleme geçmişini temizlediğinde silinir.
+
+## Ana sayfa ve Keşif
+
+Favoriler ve İndirilenler Arşiv’dedir. Keşif’te geçmişe göre en fazla 30 öneri, ruh hâli seçenekleri, son dinlemelerinde olmayan favoriler ve iki haftanın dinleme süresi karşılaştırması yer alır. Yeniler ve Listeler sekmeleri de buradadır.
+
+## Şarkı sözleri
+
+**Okunuş**, İngilizce için CMUdict tabanlı Türkçe bir telaffuz yaklaşımı kullanır. Sözlük lisansı uygulamanın assets/speech klasöründedir. Kiril harfleri ve bazı Asya yazıları için yaklaşık harf dönüşümü bulunur. Her dil ve özel isim desteklenmez. Okunuş için sözler cihazdan çıkmaz. **Söz paylaş** ile görünür metinden en fazla dört satır seçip 1080 × 1920 PNG oluştur.
 
 ## Şarkı sözü çevirisi
 
@@ -36,12 +46,22 @@ Eşleşen video kimlikleri ve normalleştirilmiş sanatçı ile parça adları e
 
 Ana sayfada **Şarkıyı bul → Dinlemeye başla** yolunu izle. Mikrofon izni verdiğinde 8 saniye boyunca ortamdaki ses dinlenir. Kapatmak işlemi iptal eder. Ham ses dosyaya yazılmaz. Cihazda çıkarılan akustik parmak izi Shazam’ın resmî olmayan web bağlantısına gönderilir. Sonuçtaki **Ara** düğmesi sanatçı ve şarkı adıyla Void aramasını açar.
 
+Android 13 ve sonrasında **Ayarlar → Görünüm** üzerinden şarkı tanıma kutucuğunu Hızlı Ayarlar’a ekleme isteği gönderebilirsin. Sistem panelinin düzenleme menüsünden de eklenebilir. İzin verilmişse kutucuk Void’i açıp tanımayı başlatır.
+
+## Görünüm ve ses
+
+Ayarlar’da Classic, Luna, Pulse ve Orbit simgeleri ile Mini, Klasik ve Kapak widget’ları için ortak arka plan şeffaflığı bulunur. Telefonun başlatıcısı yeni simgeyi geç gösterebilir.
+
+Wi-Fi ve mobil veri için ayrı kalite seçilir. Tasarruf 64, Normal 128 kb/sn’ye kadar sunulan seçenekleri önceliklendirir. Daha düşük seçenek yoksa en düşük akış kullanılır. Yüksek, en yüksek sıkıştırılmış akışı seçer. Kayıpsız, gerçekten FLAC veya ALAC sunulursa onu, aksi halde en yüksek mevcut kaliteyi seçer. HLS kurtarma yayını kendi kalitesini belirleyebilir. İndirilmiş ve yerel dosyaların biçimi değişmez.
+
 ## Hesap
 
 **Ayarlar → Hesap** bölümünde YouTube Music’e giriş yap. Geçmişi alma ve gönderme varsayılan olarak açıktır. İlk kez giriş yapıldığında veya mevcut oturum geri yüklendiğinde otomatik olarak çalışır. Gönderim tek başına kapatılabilir. Geçmişi alma kapatılınca gönderim de durur.
 
 - **YouTube Music geçmişi** son dinlemeleri getirir. Arşivdeki Geçmiş sayfasında önce yerel kayıtlar, sonra YouTube Music’ten gelen ek parçalar görünür. Uygulama açıkken yaklaşık 30 dakikada bir yenilenir. **Şimdi eşitle** ile de yenileyebilirsin.
 - **Dinlediklerimi YouTube Music’e gönder** yalnızca açık olduğunda, normal oynatıcıda en az 30 saniye dinlenen çevrimiçi parçaları duraklatma, parça geçişi veya oynatma sonu sırasında iletmeyi dener. Gönderim başarısız olursa Ayarlar’da bilgi görünür. Önceki dinlemeler toplu olarak gönderilmez.
+
+**Dinleme özeti → Tüm zamanlar** açıldığında YouTube Music geçmişinin ilk sayfasından sonra en fazla 30 ek sayfa istenir. Kurulum öncesi dahil erişilebilen şarkı ve sanatçılar birleşik sayılara katılır. Aynı kimlik veya eşleşen şarkı ve sanatçı adı tekrar sayılmaz. Geçmiş tam olmayabilir. Uzak kayıtlardan süre, saat veya çalma sayısı tahmin edilmez. Aylık ve yıllık özetler, sıralamalar ve süreler Void’in yerel kayıtlarına dayanır.
 
 Hesap değişiminde eski hesaptan gelen kayıtlar temizlenir. Ayarlar cihazda korunur. Alınan geçmiş yalnızca bellekte tutulur. Yerel geçmişi temizlemek YouTube Music’teki kayıtlara ve dinleme özeti istatistiklerine dokunmaz. İki servis de kullandıkları web arayüzünü değiştirirse ilgili özellik çalışmayabilir.
 
@@ -50,8 +70,8 @@ Hesap değişiminde eski hesaptan gelen kayıtlar temizlenir. Ayarlar cihazda ko
 JDK 17, Android SDK 35 ve projenin Gradle sarmalayıcısı kullanılır. Kaynak arşivi özel anahtar veya parola içermez. İmzalı güncelleme için kendi anahtarını ve signing.properties dosyanı proje kökündeki signing dizininde yerel olarak tut. Anahtarsız release derlemeleri projenin mevcut ayarı gereği debug anahtarına döner.
 
 ```sh
-./gradlew testDebugUnitTest --tests '*DiscoveryTest' --tests '*FlowTest' --tests '*PreviewAndLyricsTest'
+./gradlew testDebugUnitTest --tests '*DiscoveryTest' --tests '*FlowTest' --tests '*Update15Test' --tests '*PreviewAndLyricsTest'
 ./gradlew assembleRelease
 ```
 
-Cihaz kontrolünde geçmişi bilinen bir hesapla eşitlemenin açık geldiğini doğrula, daha önce dinlenmiş bir şarkının Akış’a girmediğini doğrula. İki kart kaydır, uygulamayı arka plana al ve önizlemenin sustuğunu kontrol et. Tanıma ekranında hem mikrofon iznini reddetmeyi hem de çalan bir şarkıyla eşleşmeyi dene. Hesaba gönderimi kontrol etmek için bir çevrimiçi parçayı en az 30 saniye çal, duraklat ve YouTube Music’te geçmişi yenile.
+Cihazda Klip ve AMV’de ilk kareden önce ses başlamadığını ve oynatılamayan kartın geçildiğini kontrol et. 2× hızın bırakınca normale döndüğünü, önizlemenin arka planda sustuğunu doğrula. Aynı hesaptaki bir şarkının Tüm zamanlar’da tek sayıldığını, eşitlemeyi kapatınca uzak kayıtların kaldırıldığını kontrol et.

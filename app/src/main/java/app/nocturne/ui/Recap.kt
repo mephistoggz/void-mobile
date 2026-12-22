@@ -1,5 +1,6 @@
 package app.nocturne.ui
 
+import androidx.compose.material3.TextButton
 import android.content.Intent
 import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedContent
@@ -323,9 +324,19 @@ fun RecapScreen(env: RowEnv) {
     val context = LocalContext.current
     val stats by model.app.stats.state.collectAsStateWithLifecycle()
     val span = model.recapSpan
-    val recap = remember(stats, span) { Recap.of(stats, span) }
-    val slides = remember(recap) {
-        if (recap == null) listOf(Slide.Intro) else buildList {
+    val account by model.account.state.collectAsStateWithLifecycle()
+    LaunchedEffect(span, account.history) {
+        if (span == Span.All && account.history.isNotEmpty()) model.account.extendForRecap()
+    }
+    val combined = remember(stats, span, account.history, account.older) {
+        if (span == Span.All && account.history.isNotEmpty())
+            app.nocturne.data.historySummary(stats, account.history + account.older.orEmpty()) else null
+    }
+    val recap = remember(stats, span, combined) {
+        Recap.of(stats, span)?.let { if (combined == null) it else it.copy(songCount = combined.songs, artistCount = combined.artists) }
+    }
+    val slides = remember(recap, combined) {
+        if (recap == null) listOf(if (combined != null) Slide.Numbers else Slide.Intro) else buildList {
             add(Slide.Intro)
             add(Slide.Minutes)
             if (recap.first != null) add(Slide.First)
@@ -454,7 +465,12 @@ fun RecapScreen(env: RowEnv) {
                 val l = look(at)
                 Box(Modifier.fillMaxSize()) {
                     key(span, at) {
-                        if (recap == null) Intro(null, model, l) else when (at) {
+                        if (recap == null && at == Slide.Numbers && combined != null) {
+                            Numbers(null, l, combined.songs, combined.artists)
+                            Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 18.dp)) {
+                                TextButton(onClick = { model.recapSpan = Span.Year }) { Text(s.thisYear, color = l.ink) }
+                            }
+                        } else if (recap == null) Intro(null, model, l) else when (at) {
                             Slide.Intro -> Intro(recap, model, l)
                             Slide.Minutes -> Minutes(recap, l)
                             Slide.First -> First(recap, env, l)
@@ -464,7 +480,7 @@ fun RecapScreen(env: RowEnv) {
                             Slide.Journey -> Journey(recap, env, l)
                             Slide.Songs -> SongList(recap, env, l)
                             Slide.Hours -> Hours(recap, l)
-                            Slide.Numbers -> Numbers(recap, l)
+                            Slide.Numbers -> Numbers(recap, l, recap.songCount, recap.artistCount)
                             Slide.End -> End(recap, env, l)
                         }
                     }
@@ -908,7 +924,7 @@ private fun Figure(value: Int, label: String, color: Color, ink: Color, wait: In
 }
 
 @Composable
-private fun Numbers(recap: Recap, l: Look) {
+private fun Numbers(recap: Recap?, l: Look, songs: Int, artists: Int) {
     val s = LocalStrings.current
     val pulse = LocalPulse.current
     Canvas(Modifier.fillMaxSize()) {
@@ -918,16 +934,16 @@ private fun Numbers(recap: Recap, l: Look) {
     Page {
         Column(Modifier.fillMaxSize()) {
             Spacer(Modifier.weight(0.4f))
-            Kicker(s.inNumbers, l.ink, arrive(0), Modifier.padding(bottom = 14.dp))
+            Kicker(if (recap == null) s.allTime else s.inNumbers, l.ink, arrive(0), Modifier.padding(bottom = 14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Figure(recap.songCount, s.differentSongs, l.pop, l.ink, 250, Modifier.weight(1f))
-                Figure(recap.artistCount, s.differentArtists, l.second, l.ink, 500, Modifier.weight(1f))
+                Figure(songs, s.differentSongs, l.pop, l.ink, 250, Modifier.weight(1f))
+                Figure(artists, s.differentArtists, l.second, l.ink, 500, Modifier.weight(1f))
             }
-            Row(Modifier.padding(top = 22.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (recap != null) Row(Modifier.padding(top = 22.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Figure(recap.activeDays, s.daysWithMusic, l.second, l.ink, 750, Modifier.weight(1f))
                 Figure(recap.longestStreak, s.longestStreak, l.pop, l.ink, 1000, Modifier.weight(1f))
             }
-            recap.bestDay?.let { day ->
+            recap?.bestDay?.let { day ->
                 Text(
                     s.bestDay(day.dayOfMonth, day.monthValue, recap.bestDaySeconds / 60), color = l.ground, fontSize = 16.sp, lineHeight = 22.sp,
                     fontWeight = FontWeight.Bold,

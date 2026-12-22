@@ -315,6 +315,30 @@ class Innertube(
         return historyRows(reply)
     }
 
+    // Walk the history shelves only when all-time recap is opened. No write-back.
+    suspend fun extendedHistory(): List<Track> {
+        val identity = credentials ?: return emptyList()
+        val channel = page
+        val user = authUser
+        var reply = call(buildJsonObject { put("browseId", "FEmusic_history") })
+        val tracks = historyRows(reply).associateByTo(linkedMapOf()) { it.id }
+        val seen = mutableSetOf<String>()
+        while (seen.size < 30 && credentials === identity && page == channel && authUser == user) {
+            coroutineContext.ensureActive()
+            val (token, command) = continuation(reply) ?: break
+            if (!seen.add(token)) break
+            try {
+                reply = if (command) call(buildJsonObject { put("continuation", token) })
+                    else call(JsonObject(emptyMap()), query = "&ctoken=$token&continuation=$token&type=next")
+                val next = historyRows(reply)
+                if (next.isEmpty()) break
+                next.forEach { tracks.putIfAbsent(it.id, it) }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+              catch (_: Exception) { break }
+        }
+        return tracks.values.toList()
+    }
+
     /** Report a real play only when enabled. Bind both requests to the same selected channel. */
     suspend fun reportPlay(id: String, enabled: () -> Boolean) {
         val c = credentials ?: return
@@ -489,12 +513,14 @@ class Innertube(
         }
 
         internal fun historyRows(reply: JsonElement): List<Track> {
-            val list = first("sectionListRenderer", reply) as? JsonObject ?: throw Issue(Issue.Kind.Browse)
-            val rows = list["contents"] as? JsonArray ?: throw Issue(Issue.Kind.Browse)
+            val list = (first("sectionListRenderer", reply) ?: first("sectionListContinuation", reply)
+                ?: first("appendContinuationItemsAction", reply) ?: first("musicShelfContinuation", reply)) as? JsonObject
+                ?: throw Issue(Issue.Kind.Browse)
+            val rows = (list["contents"] ?: list["continuationItems"]) as? JsonArray ?: throw Issue(Issue.Kind.Browse)
             if (first("musicNotifierShelfRenderer", rows) != null) throw Issue(Issue.Kind.Browse)
             val songs = rows.flatMap { row ->
                 val shelf = (row as? JsonObject)?.get("musicShelfRenderer") as? JsonObject
-                (shelf?.get("contents") as? JsonArray).orEmpty().mapNotNull {
+                ((shelf?.get("contents") as? JsonArray)?.toList() ?: listOf(row)).mapNotNull {
                     ((it as? JsonObject)?.let { r -> item(r, null) } as? Item.Song)?.track
                 }
             }.distinctBy { it.id }

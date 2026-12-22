@@ -83,17 +83,22 @@ const val SCHEME = "nocturne"
 @OptIn(UnstableApi::class)
 fun streamSource(app: NocturneApp): DataSource.Factory {
     val upstream = DefaultDataSource.Factory(app, OkHttpDataSource.Factory(app.streamClient))
-    return ResolvingDataSource.Factory(upstream) { spec ->
+    return DataSource.Factory {
+        // All range requests from this source must keep the same audio format, even after a network switch.
+        var pinned: app.nocturne.data.AudioQuality? = null
+        ResolvingDataSource.Factory(upstream) resolve@ { spec ->
         val uri = spec.uri
-        if (uri.scheme != SCHEME) return@Factory spec
+        if (uri.scheme != SCHEME) return@resolve spec
         val id = uri.lastPathSegment ?: throw IOException("missing track id")
         if (uri.host == "hls") {
             spec.withUri(Uri.parse(Streams.hls(id) ?: throw IOException("no segmented stream")))
         } else {
             // A downloaded copy always wins, so saved songs play without a connection.
             val file = app.downloads.fileFor(id)
-            if (file != null) spec.withUri(Uri.fromFile(file)) else spec.withUri(Uri.parse(Streams.resolve(id).url))
+            if (file != null) spec.withUri(Uri.fromFile(file)) else spec.withUri(Uri.parse(Streams.resolve(id,
+                quality = pinned ?: app.audioQuality().also { pinned = it }).url))
         }
+        }.createDataSource()
     }
 }
 

@@ -1,5 +1,6 @@
 package app.nocturne.net
 
+import app.nocturne.data.AudioQuality
 import okhttp3.OkHttpClient
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.schabi.newpipe.extractor.NewPipe
@@ -73,12 +74,24 @@ object Streams {
         }
     }
 
-    /** Blocking; call it off the main thread. [compatible] prefers AAC in an m4a file over Opus. */
-    fun resolve(videoId: String, compatible: Boolean = false): AudioSource {
-        val sources = entry(videoId).sources
-        val pick = if (compatible) sources.filter { it.extension == "m4a" }.maxByOrNull { it.bitrate } else null
-        return pick ?: sources.maxByOrNull { it.bitrate } ?: throw Issue(Issue.Kind.Stream)
+    internal fun pickAudio(sources: List<AudioSource>, quality: AudioQuality, compatible: Boolean = false): AudioSource {
+        val lossless = sources.filter { it.extension.lowercase() in setOf("flac", "alac") ||
+            it.mime.substringBefore(';').lowercase() in setOf("audio/flac", "audio/alac", "audio/x-flac") }
+        if (quality == AudioQuality.Lossless && lossless.isNotEmpty()) return lossless.maxBy { it.bitrate }
+        val compressed = sources.filterNot { it in lossless }.ifEmpty { sources }
+        val known = compressed.filter { it.bitrate > 0 }.ifEmpty { compressed }
+        val cap = when (quality) {
+            AudioQuality.Saver -> 64
+            AudioQuality.Normal -> 128
+            else -> Int.MAX_VALUE
+        }
+        val candidates = known.filter { it.bitrate <= cap }
+        val rank = compareBy<AudioSource> { it.bitrate }.thenBy { compatible && it.extension == "m4a" }
+        return candidates.maxWithOrNull(rank) ?: known.minByOrNull { it.bitrate } ?: throw Issue(Issue.Kind.Stream)
     }
+
+    fun resolve(videoId: String, compatible: Boolean = false, quality: AudioQuality = AudioQuality.High): AudioSource =
+        pickAudio(entry(videoId).sources, quality, compatible)
 
     /** The segmented (HLS) address, used when the direct one is refused. Blocking. */
     fun hls(videoId: String): String? = entry(videoId).hls
@@ -131,7 +144,7 @@ object Streams {
             url = url,
             mime = mime,
             extension = if (suffix == "webm" || suffix == "opus") "webm" else suffix,
-            bitrate = if (averageBitrate > 0) averageBitrate else bitrate,
+            bitrate = if (averageBitrate > 0) averageBitrate else if (bitrate > 1000) bitrate / 1000 else bitrate,
             expires = expire ?: (now + 5 * 3600_000L),
             duration = duration,
         )

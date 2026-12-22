@@ -18,14 +18,17 @@ import app.nocturne.NocturneApp
 import app.nocturne.R
 
 /** The home-screen widget: the cover and name of the song that is playing, and three buttons. */
-class PlayerWidget : AppWidgetProvider() {
+class MiniWidget : PlayerWidget(R.layout.widget_mini)
+class CoverWidget : PlayerWidget(R.layout.widget_cover)
+
+open class PlayerWidget(private val layout: Int = R.layout.widget_player) : AppWidgetProvider() {
     /** What the widget shows. */
     data class Now(val id: String, val title: String, val artist: String, val playing: Boolean, val cover: Bitmap? = null)
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         // After a restart of the phone nothing is playing yet: show the song the queue was left on.
         if (now == null) now = PlaybackService.lastPlayed(context)?.let { Now(it.id, it.title, it.artist, false) }
-        manager.updateAppWidget(ids, views(context))
+        manager.updateAppWidget(ids, views(context, layout))
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -46,18 +49,20 @@ class PlayerWidget : AppWidgetProvider() {
         @Volatile var now: Now? = null
             private set
 
-        private fun ids(context: Context): IntArray =
-            AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, PlayerWidget::class.java))
+        private val widgets = mapOf(PlayerWidget::class.java to R.layout.widget_player,
+            MiniWidget::class.java to R.layout.widget_mini, CoverWidget::class.java to R.layout.widget_cover)
 
-        /** True when the user has put the widget on a home screen. */
-        fun placed(context: Context): Boolean = runCatching { ids(context).isNotEmpty() }.getOrDefault(false)
+        fun placed(context: Context): Boolean = runCatching {
+            val manager = AppWidgetManager.getInstance(context)
+            widgets.keys.any { manager.getAppWidgetIds(ComponentName(context, it)).isNotEmpty() }
+        }.getOrDefault(false)
 
-        /** Redraws every copy of the widget with [state]. */
         fun show(context: Context, state: Now?) {
             now = state
-            runCatching {
-                val ids = ids(context)
-                if (ids.isNotEmpty()) AppWidgetManager.getInstance(context).updateAppWidget(ids, views(context))
+            val manager = AppWidgetManager.getInstance(context)
+            widgets.forEach { (type, layout) ->
+                val ids = manager.getAppWidgetIds(ComponentName(context, type))
+                if (ids.isNotEmpty()) manager.updateAppWidget(ids, views(context, layout))
             }
         }
 
@@ -66,7 +71,7 @@ class PlayerWidget : AppWidgetProvider() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
-        fun views(context: Context): RemoteViews {
+        fun views(context: Context, layout: Int = R.layout.widget_player): RemoteViews {
             val state = now
             val open = PendingIntent.getActivity(
                 context, 1,
@@ -74,12 +79,16 @@ class PlayerWidget : AppWidgetProvider() {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
-            return RemoteViews(context.packageName, R.layout.widget_player).apply {
+            val opacity = (context.applicationContext as? NocturneApp)?.settings?.value?.widgetOpacity ?: 86
+            return RemoteViews(context.packageName, layout).apply {
+                setInt(R.id.widget_panel, "setImageAlpha", opacity * 255 / 100)
+                if (layout != R.layout.widget_mini) {
                 setTextViewText(R.id.widget_title, state?.title ?: context.getString(R.string.app_name))
                 setTextViewText(R.id.widget_artist, state?.artist ?: context.getString(R.string.widget_idle))
-                setImageViewResource(R.id.widget_play, if (state?.playing == true) R.drawable.ic_w_pause else R.drawable.ic_w_play)
                 val cover = state?.cover
                 if (cover != null) setImageViewBitmap(R.id.widget_cover, cover) else setImageViewResource(R.id.widget_cover, R.mipmap.ic_launcher)
+                }
+                setImageViewResource(R.id.widget_play, if (state?.playing == true) R.drawable.ic_w_pause else R.drawable.ic_w_play)
                 setOnClickPendingIntent(R.id.widget_root, open)
                 setOnClickPendingIntent(R.id.widget_play, press(context, TOGGLE))
                 setOnClickPendingIntent(R.id.widget_next, press(context, NEXT))

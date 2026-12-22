@@ -8,7 +8,12 @@ import kotlinx.coroutines.flow.StateFlow
 enum class ThemeMode { Adaptive, Normal }
 enum class Appearance { System, Light, Dark }
 
+enum class AudioQuality { Saver, Normal, High, Lossless }
+
 data class Prefs(
+    val wifiQuality: AudioQuality = AudioQuality.High,
+    val mobileQuality: AudioQuality = AudioQuality.Normal,
+    val widgetOpacity: Int = 86,
     val theme: ThemeMode = ThemeMode.Normal,
     val appearance: Appearance = Appearance.Dark,
     /** "system", "tr" or "en". */
@@ -58,6 +63,9 @@ class Settings(context: Context) {
     val value: Prefs get() = _state.value
 
     private fun read() = Prefs(
+        wifiQuality = AudioQuality.entries.find { it.name == store.getString("wifiQuality", null) } ?: AudioQuality.High,
+        mobileQuality = AudioQuality.entries.find { it.name == store.getString("mobileQuality", null) } ?: AudioQuality.Normal,
+        widgetOpacity = store.getInt("widgetOpacity", 86).coerceIn(0, 100),
         theme = runCatching { ThemeMode.valueOf(store.getString("themeMode", null) ?: "") }.getOrDefault(ThemeMode.Normal),
         appearance = runCatching { Appearance.valueOf(store.getString("appearance", null) ?: "") }.getOrDefault(Appearance.Dark),
         language = store.getString("language", "system") ?: "system",
@@ -93,6 +101,9 @@ class Settings(context: Context) {
         if (next == _state.value) return
         _state.value = next
         store.edit()
+            .putString("wifiQuality", next.wifiQuality.name)
+            .putString("mobileQuality", next.mobileQuality.name)
+            .putInt("widgetOpacity", next.widgetOpacity)
             .putString("themeMode", next.theme.name)
             .putString("appearance", next.appearance.name)
             .putString("language", next.language)

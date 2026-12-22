@@ -31,10 +31,10 @@ object Discovery {
         val top = plays.keys.sortedByDescending { plays[it] }.mapNotNull { id ->
             d.tracks[id] ?: stats.songs[id]?.let { Track(id, it.title, it.artist, cover = it.cover) }
         }
-        val sources = listOf(d.resolve(d.history), remote, top)
+        val sources = listOf(d.resolve(d.interests.filterValues { it }.keys.toList().asReversed()), d.resolve(d.history), remote, top)
         val all = buildList {
             for (i in 0 until sources.maxOf { it.size }) for (source in sources) source.getOrNull(i)?.let { add(it) }
-        }.distinctBy { it.id }
+        }.distinctBy { it.id }.filter { d.interests[it.id] != false }
         val unique = all.distinctBy { artist(it.artist) }.sortedByDescending { d.artistFeedback[artist(it.artist)] ?: 0 }
         return (unique + all).distinctBy { it.id }.take(60)
     }
@@ -43,10 +43,10 @@ object Discovery {
         d: LibraryData, stats: StatsData, remote: List<Track>,
         radios: List<Pair<Track, List<Track>>>, queued: List<Track> = emptyList(),
     ): List<Pick> {
-        val ids = (d.history + d.favorites + d.previewIds + stats.songs.keys).toHashSet()
+        val ids = (d.history + d.favorites + d.previewIds + d.interests.keys + stats.songs.keys).toHashSet()
         val keys = d.previewKeys.toHashSet()
         stats.songs.values.forEach { keys += songKey(it.title, it.artist) }
-        for (song in d.resolve(d.history + d.favorites) + remote + queued + radios.map { it.first }) {
+        for (song in d.resolve(d.history + d.favorites + d.interests.keys) + remote + queued + radios.map { it.first }) {
             ids += song.id
             keys += songKey(song.title, song.artist)
         }
@@ -66,8 +66,23 @@ object Discovery {
         }
     }
 
+    fun rate(d: LibraryData, track: Track, like: Boolean): LibraryData {
+        val previous = d.interests[track.id]
+        if (previous == like) return d
+        val votes = LinkedHashMap(d.interests)
+        votes.remove(track.id)
+        votes[track.id] = like
+        while (votes.size > 1000) votes.remove(votes.keys.first())
+        val key = artist(track.artist)
+        val delta = (if (like) 1 else -1) * (if (previous == null) 3 else 6)
+        val score = ((d.artistFeedback[key] ?: 0) + delta).coerceIn(-5,5)
+        return d.copy(interests = votes, artistFeedback = if (key.isBlank()) d.artistFeedback else
+            (d.artistFeedback + (key to score)).entries.toList().takeLast(200).associate { it.toPair() })
+    }
+
     /** Only real playback time affects ranking. Retain the last 200 artist signals. */
     fun feedback(d: LibraryData, pick: Pick, playedMs: Long): LibraryData {
+        if (pick.track.id in d.interests) return d
         val delta = when (playedMs) {
             in 1..2999 -> -1
             in 18000..Long.MAX_VALUE -> 1

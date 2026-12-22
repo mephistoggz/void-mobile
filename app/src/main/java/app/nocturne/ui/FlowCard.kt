@@ -38,11 +38,14 @@ import kotlinx.coroutines.delay
 private val loved = Color(0xffff486b)
 
 @Composable
-internal fun FlowHeader(mode: FeedMode, onMode: (FeedMode) -> Unit, close: () -> Unit) {
+internal fun FlowHeader(mode: FeedMode, onMode: (FeedMode) -> Unit, close: () -> Unit, history: () -> Unit = {}) {
     val s = LocalStrings.current
     Box(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 6.dp, vertical = 6.dp)) {
         IconButton(onClick = close, modifier = Modifier.align(Alignment.CenterStart)) {
             Icon(Icons.Rounded.Close, s.close, tint = Color.White)
+        }
+        IconButton(onClick = history, modifier = Modifier.align(Alignment.CenterEnd)) {
+            Icon(Icons.Rounded.History, s.flowHistory, tint = Color.White)
         }
         Row(Modifier.align(Alignment.Center).fillMaxWidth(.70f).widthIn(max = 296.dp),
             horizontalArrangement = Arrangement.Center) {
@@ -81,6 +84,9 @@ internal fun FlowCard(
     env: RowEnv, pick: Pick, backdrop: Any?, progress: Float, paused: Boolean, buffering: Boolean,
     broken: Boolean, fallback: Boolean, toggle: () -> Unit, full: () -> Unit,
     showCover: Boolean = false,
+    speed: (Boolean) -> Unit = {},
+    interest: (Boolean) -> Unit = {},
+    menu: (Boolean) -> Unit = {},
     video: (@Composable () -> Unit)? = null,
 ) {
     val model = env.model
@@ -88,13 +94,19 @@ internal fun FlowCard(
     val track = pick.track
     val library by model.library.state.collectAsState()
     val liked = library.isFavorite(track.id)
+    var fast by remember(track.id) { mutableStateOf(false) }
+    var more by remember(track.id) { mutableStateOf(false) }
+    val changeSpeed by rememberUpdatedState(speed)
+    val canSpeed by rememberUpdatedState(!paused && !broken && !buffering)
     val currentTap by rememberUpdatedState(toggle)
     var flash by remember(track.id) { mutableIntStateOf(0) }
     LaunchedEffect(flash) { if (flash > 0) { delay(650); flash = 0 } }
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).semantics {
         onClick(label = if (broken) s.retry else if (paused) s.play else s.pause) { currentTap(); true }
     }.pointerInput(track.id) {
-        detectTapGestures(onTap = { currentTap() }, onDoubleTap = {
+        detectTapGestures(onPress = {
+            try { tryAwaitRelease() } finally { if (fast) { fast = false; changeSpeed(false) } }
+        }, onLongPress = { if (canSpeed) { fast = true; changeSpeed(true) } }, onTap = { currentTap() }, onDoubleTap = {
             if (!model.library.data.isFavorite(track.id)) model.toggleFavorite(track)
             flash++
         })
@@ -102,7 +114,7 @@ internal fun FlowCard(
         val compact = maxHeight < 560.dp
         AsyncImage(backdrop, null, Modifier.fillMaxSize().blur(30.dp), contentScale = ContentScale.Crop, alpha = .83f)
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(.40f), Color.Transparent, Color.Black.copy(.45f)))))
-        if (video == null || showCover) {
+        if (showCover || (video == null && !buffering)) {
             val zoom = if (Ambient.motion && !paused && !buffering && !broken)
                 rememberInfiniteTransition(label = "cover").animateFloat(1f, 1.055f,
                     infiniteRepeatable(tween(5600, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "zoom") else null
@@ -126,6 +138,9 @@ internal fun FlowCard(
                     null, Modifier.size(46.dp), tint = Color.White.copy(.88f))
             }
         }
+        if (fast) Text("▶▶  2×", color = Color.White, fontWeight = FontWeight.Bold,
+            modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 78.dp)
+                .background(Color.Black.copy(.58f), CircleShape).padding(horizontal = 16.dp, vertical = 7.dp))
         Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
             .padding(start = 20.dp, end = 16.dp, bottom = if (compact) 8.dp else 22.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
@@ -153,6 +168,21 @@ internal fun FlowCard(
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(if (compact) 9.dp else 16.dp)) {
+                    Box {
+                        ReelAction({ more = true; menu(true) }) {
+                            Icon(Icons.Rounded.MoreHoriz, if (s.turkish) "Öneri tercihleri" else "Tune recommendations", tint = Color.White)
+                        }
+                        DropdownMenu(expanded = more, onDismissRequest = { more = false; menu(false) }) {
+                            listOf(true, false).forEach { positive ->
+                                val title = if (s.turkish) { if (positive) "İlgileniyorum" else "İlgilenmiyorum" }
+                                    else if (positive) "Interested" else "Not interested"
+                                DropdownMenuItem(text = { Text(title) }, leadingIcon = {
+                                    Icon(if (positive) Icons.Rounded.ThumbUp else Icons.Rounded.ThumbDown, null)
+                                }, trailingIcon = { if (library.interests[track.id] == positive) Icon(Icons.Rounded.Check, null) },
+                                    onClick = { more = false; menu(false); interest(positive) })
+                            }
+                        }
+                    }
                     ReelAction({ model.toggleFavorite(track) }) {
                         Icon(if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                             if (liked) s.unfavorite else s.favorite, Modifier.size(27.dp), tint = if (liked) loved else Color.White)

@@ -6,9 +6,11 @@ YouTube Music listelerini Android telefonuna indir, çevrimdışı dinle. Arabay
 
 **[Android için Void’i indir](https://github.com/mephistoggz/void-mobile/releases/latest/download/Void.apk)**
 
-## Void 1.4.0
+## Void 1.5.0
 
-Akış alt menüde, Keşfet ana sayfada. Sağa ve sola kaydırarak sekme değiştir. Akış’ta Normal, Klip ve AMV modları arasında geçiş yapabilir, şarkıları listelere ekleyebilirsin. Oynatıcıdaki isteğe bağlı çeviri, sözleri Google Çeviri’ye gönderir. [Akış ve çeviri](AKIS.md)
+Klip ve AMV videoları önceden hazırlanır. Basılı tutarak 2× hızda izle, önerilere geri bildirim ver ve Akış geçmişine dön. Tüm zamanlar özeti erişilebilen YouTube Music şarkılarını da içerir. Eski oturumların süreleri tahmin edilmez. Yeni seçenekler arasında okunuş, söz paylaşma, Hızlı Ayarlar, simgeler, şeffaf widget’lar ve ağ başına ses kalitesi bulunur.
+
+Bu derlemede Akış alt menüde, Keşif ana sayfada. Sağa ve sola kaydırarak sekme değiştir. Akış’ta Normal, Klip ve AMV modları arasında geçiş yapabilir, şarkıları listelere ekleyebilirsin. Oynatıcıdaki isteğe bağlı çeviri, sözleri Google Çeviri’ye gönderir. [Akış ve çeviri](AKIS.md)
 
 Akış’ta dinlediklerine göre seçilen yeni şarkıları 20 saniye dinle. Şarkıyı bul ile çevrende çalan müziği tanı. Oturum açtığında YouTube Music geçmişi varsayılan olarak iki yönlü eşitlenir. Ayarlar → Hesap’tan değiştirebilirsin.
 
@@ -34,7 +36,7 @@ Akış’ta dinlediklerine göre seçilen yeni şarkıları 20 saniye dinle. Şa
 
 ## Android’de dinleme
 
-- **Kataloğu keşfet.** Şarkı, sanatçı, albüm veya liste ara. Keşfet’ten yeni çıkanlara, Listeler’den bölgesel sıralamalara ulaş.
+- **Kataloğu keşfet.** Şarkı, sanatçı, albüm veya liste ara. Keşif → Yeniler’den yeni çıkanlara, Listeler’den bölgesel sıralamalara ulaş.
 - **Yerel arşiv.** Telefonundaki ses dosyalarını çal, favorilerine ve dinleme geçmişine dön.
 - **Listelerini düzenle.** Listeleri ve içlerindeki şarkıları sürükleyerek sırala. Kapak seçip kırp. Oturum açtığında listelerin ve beğenilerin eşitlenir. Hesap listesini silmeyi onaylarsan o liste YouTube Music’ten de silinir.
 - **Doğru hesabı seç.** Google ile giriş yaptığın anda, YouTube’un kendi “Hesaplar” ekranındaki gibi bir panel açılır: Google hesabının adı ve e-postası, altında her kanalın resmi, @adı ve abone sayısı. Eşitlemek istediğine dokun. Sonradan **Ayarlar → Hesap değiştir** ile başka birine geçebilirsin.

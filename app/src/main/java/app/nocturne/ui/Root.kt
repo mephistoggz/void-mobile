@@ -132,6 +132,7 @@ fun AppRoot(model: AppModel) {
                             is Screen.AccountPlaylist -> AccountListScreen(screen, env)
                             Screen.Favorites -> FavoritesScreen(env)
                             Screen.History -> HistoryScreen(env)
+                            Screen.FlowHistory -> FlowHistoryScreen(env)
                             Screen.Downloads -> DownloadsScreen(env)
                             Screen.LocalFiles -> LocalFilesScreen(env)
                             Screen.Settings -> SettingsScreen(env)

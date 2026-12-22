@@ -19,6 +19,7 @@ import kotlinx.coroutines.withContext
 data class AccountState(
     val signedIn: Boolean = false,
     val history: List<Track> = emptyList(),
+    val older: List<Track>? = null,
     val reading: Boolean = false,
     val readFailed: Boolean = false,
     val sendFailed: Boolean = false,
@@ -230,14 +231,28 @@ class Account(
     }
 
     private var reading: Job? = null
+    private var extending: Job? = null
+    fun extendForRecap() {
+        if (!signedIn || state.value.questioning || !settings.value.readHistory ||
+            state.value.older != null || extending?.isActive == true) return
+        extending = scope.launch {
+            try {
+                val tracks = withContext(Dispatchers.IO) { api.extendedHistory() }
+                if (isActive) _state.update { it.copy(older = tracks) }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+              catch (_: Exception) { /* The initial shelf remains available. */ }
+        }
+    }
     @Volatile private var historyGeneration = 0
 
     /** Drop the previous channel's data, leaving the user's device preferences intact. */
     private fun resetHistory() {
         historyGeneration++
+        extending?.cancel()
+        extending = null
         reading?.cancel()
         reading = null
-        _state.update { it.copy(history = emptyList(), reading = false, readFailed = false, sendFailed = false) }
+        _state.update { it.copy(history = emptyList(), older = null, reading = false, readFailed = false, sendFailed = false) }
     }
 
     fun readHistory(on: Boolean) {

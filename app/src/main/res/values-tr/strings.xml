@@ -4,4 +4,7 @@
     <string name="widget_play">Oynat veya duraklat</string>
     <string name="widget_next">Sonraki</string>
     <string name="widget_idle">Şu an çalan bir şey yok</string>
+    <string name="tile_title">Şarkıyı bul</string>
+    <string name="widget_mini">Void · Mini</string>
+    <string name="widget_cover">Void · Kapak</string>
 </resources>

@@ -14,12 +14,40 @@ import app.nocturne.data.Track
 import app.nocturne.net.ClipMatch
 import app.nocturne.net.Streams
 import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlin.math.abs
 
-private val lookups = Semaphore(3)
+internal data class Film(val candidate: Track, val video: Streams.Video)
+
+// Resolve a real video before publishing a card. The bounded workers race independent songs.
+internal suspend fun findFilm(app: NocturneApp, track: Track, mode: FeedMode): Film? {
+    val tried = hashSetOf<String>()
+    for (query in ClipMatch.queries(track, mode)) {
+        currentCoroutineContext().ensureActive()
+        val results = try { app.innertube.youtubeSearch(query, preview = true) }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) { continue }
+        for (candidate in ClipMatch.ranked(track, mode, results)) {
+            if (tried.size >= 3) return null
+            if (!tried.add(candidate.id)) continue
+            val stream = try {
+                coroutineScope {
+                    // Warm audio while the video URL is being resolved, before switching the pager.
+                    launch(Dispatchers.IO) {
+                        if (app.downloads.fileFor(track.id) == null)
+                            try { Streams.resolve(track.id, quality = app.audioQuality()) }
+                            catch (e: CancellationException) { throw e }
+                            catch (_: Exception) { /* ExoPlayer can still retry or use segmented audio. */ }
+                    }
+                    withContext(Dispatchers.IO) { Streams.picture(candidate.id, app.videoLimit()) }
+                }
+            }
+                catch (e: CancellationException) { throw e }
+                catch (_: Exception) { null }
+            if (stream != null) return Film(candidate, stream)
+        }
+    }
+    return null
+}
 
 internal fun NocturneApp.videoLimit(): Int {
     val network = getSystemService(ConnectivityManager::class.java) ?: return 480
@@ -51,12 +79,13 @@ internal class Preview(private val app: NocturneApp, private val track: Track, p
         private set
     var rendered by mutableStateOf(false)
         private set
-    var searching by mutableStateOf(mode != FeedMode.Normal)
+    var unavailable by mutableStateOf(false)
         private set
-    var onScreen by mutableStateOf(false)
+    var videoReady by mutableStateOf(mode == FeedMode.Normal)
+        private set
+    val canStart get() = mode == FeedMode.Normal || (videoReady && rendered && !unavailable)
     var ratio by mutableFloatStateOf(16f / 9f)
     var progress by mutableFloatStateOf(0f)
-    var preload by mutableStateOf(false)
 
     init {
         player.addListener(object : Player.Listener {
@@ -102,36 +131,20 @@ internal class Preview(private val app: NocturneApp, private val track: Track, p
         if (progress > 0f) player.seekTo((progress * 20000).toLong())
     }
 
-    suspend fun prepare() {
-        audio(PreviewStage.Audio)
-        if (mode == FeedMode.Normal) return
+    fun speed(fast: Boolean) {
+        val value = if (fast) 2f else 1f
+        if (!player.isReleased) player.setPlaybackSpeed(value)
+        visual?.takeUnless { it.isReleased }?.setPlaybackSpeed(value)
+    }
+
+    suspend fun prepare(film: Film?) {
         try {
-            val tried = mutableSetOf<String>()
-            for (query in ClipMatch.queries(track, mode)) {
-                val results = try { app.innertube.youtubeSearch(query, preview = true) }
-                    catch (e: CancellationException) { throw e }
-                    catch (_: Exception) { continue }
-                for (candidate in ClipMatch.ranked(track, mode, results)) {
-                    if (broken || ended || progress > .82f || tried.size >= 3) return
-                    if (!tried.add(candidate.id)) continue
-                    val video = try {
-                        withContext(Dispatchers.IO) {
-                            lookups.withPermit { Streams.picture(candidate.id, app.videoLimit()) }
-                        }
-                    } catch (e: CancellationException) { throw e }
-                    catch (_: Exception) { null } ?: continue
-                    // Prefetch the next address, but only allocate a decoder for the visible card.
-                    snapshotFlow { onScreen || broken }.first { it }
-                    if (broken || ended || progress > .82f) return
-                    if (video.quality > app.videoLimit()) continue
-                    try { show(candidate, video) }
-                    catch (e: CancellationException) { throw e }
-                    catch (_: Exception) { /* A bad stream does not invalidate the other matches. */ }
-                }
-            }
-        } finally {
-            searching = false
-        }
+            audio(PreviewStage.Audio)
+            if (mode == FeedMode.Normal) return
+            if (film != null) show(film.candidate, film.video)
+        } catch (e: CancellationException) { throw e }
+          catch (_: Exception) { unavailable = true }
+        if (!ended && !broken) unavailable = true
     }
 
     private suspend fun show(candidate: Track, picture: Streams.Video) {
@@ -150,8 +163,13 @@ internal class Preview(private val app: NocturneApp, private val track: Track, p
                     if (visual === movie) rendered = true
                 }
                 override fun onPlaybackStateChanged(state: Int) {
-                    if (state == Player.STATE_READY) ready.complete(true)
-                    if (state == Player.STATE_ENDED) { ready.complete(false); failed.complete(Unit) }
+                    videoReady = state == Player.STATE_READY
+                    if (videoReady) ready.complete(true)
+                    if (state == Player.STATE_ENDED) {
+                        ended = true
+                        ready.complete(false)
+                        failed.complete(Unit)
+                    }
                 }
                 override fun onPlayerError(error: PlaybackException) {
                     ready.complete(false)
@@ -164,7 +182,7 @@ internal class Preview(private val app: NocturneApp, private val track: Track, p
             movie.setMediaSource(ClippingMediaSource(factory.createMediaSource(media), start, start + 20000000L))
             movie.seekTo(player.currentPosition.coerceAtLeast(0L))
             movie.prepare()
-            if (withTimeoutOrNull(5500) { ready.await() } != true) return
+            if (withTimeoutOrNull(6500) { ready.await() } != true) return
             movie.playWhenReady = player.isPlaying
             // Correct for late joins and independent buffering without restarting the song.
             while (currentCoroutineContext().isActive && !broken && !ended) {
@@ -173,6 +191,7 @@ internal class Preview(private val app: NocturneApp, private val track: Track, p
                 if (withTimeoutOrNull(850) { failed.await() } != null) break
             }
         } finally {
+            videoReady = false
             visual = null
             rendered = false
             movie.release()

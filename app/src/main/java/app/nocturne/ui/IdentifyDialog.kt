@@ -35,6 +35,7 @@ fun IdentifyDialog(model: AppModel) {
 
     fun close() {
         job?.cancel()
+        model.tileIdentify = false
         model.showIdentify = false
     }
 
@@ -72,6 +73,13 @@ fun IdentifyDialog(model: AppModel) {
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) start() else error = s.micOff
+    }
+
+    LaunchedEffect(active, model.tileIdentify) {
+        if (active && model.tileIdentify) {
+            model.tileIdentify = false
+            if (ContextCompat.checkSelfPermission(model.app, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) start()
+        }
     }
 
     AlertDialog(

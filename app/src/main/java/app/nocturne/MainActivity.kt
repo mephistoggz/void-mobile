@@ -49,6 +49,14 @@ class MainActivity : ComponentActivity() {
 
     private fun handle(intent: Intent?) {
         intent ?: return
+        if (IdentifyTile.consume(intent)) {
+            model.showFeed = false
+            model.showPlayer = false
+            model.showRecap = false
+            model.tileIdentify = true
+            model.showIdentify = true
+            return
+        }
         if (intent.getBooleanExtra(OPEN_PLAYER, false)) {
             model.showFeed = false
             model.showIdentify = false

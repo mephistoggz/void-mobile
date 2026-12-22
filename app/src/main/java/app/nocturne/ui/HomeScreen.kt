@@ -24,8 +24,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.FilledTonalButton
@@ -116,24 +114,17 @@ fun HomeScreen(env: RowEnv) {
                 Shortcut(Icons.Rounded.Mic, s.identify, s.nearby, Modifier.weight(1f)) { model.showIdentify = true }
             }
         }
-        item(key = "shortcuts") {
-            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Shortcut(Icons.Rounded.Favorite, s.favorites, s.trackCount(library.favorites.size), Modifier.weight(1f)) {
-                    model.open(Screen.Favorites)
-                }
-                Shortcut(Icons.Rounded.Download, s.downloads, s.trackCount(library.downloads.size), Modifier.weight(1f)) {
-                    model.open(Screen.Downloads)
-                }
-            }
-        }
-        if (heard) {
+        if (heard || account.history.isNotEmpty()) {
             item(key = "recap") {
                 // The way into the listening summary, once there is something to tell.
                 Row(
                     Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp).fillMaxWidth().clip(MaterialTheme.shapes.medium)
                         .background(Brush.horizontalGradient(listOf(palette.glow.copy(alpha = 0.30f), palette.card.copy(alpha = 0.72f))))
                         .border(1.dp, palette.ink.copy(alpha = 0.06f), MaterialTheme.shapes.medium)
-                        .clickable { model.showRecap = true }.padding(horizontal = 14.dp, vertical = 12.dp),
+                        .clickable {
+                            if (account.history.isNotEmpty()) model.recapSpan = app.nocturne.data.Span.All
+                            model.showRecap = true
+                        }.padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Canvas(Modifier.size(40.dp)) { eclipse(Offset(size.width / 2, size.height / 2), size.width * 0.3f, palette.glow, palette.disc) }
