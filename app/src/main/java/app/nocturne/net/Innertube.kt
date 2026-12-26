@@ -254,7 +254,7 @@ class Innertube(
                 }
             }
             put("query", term)
-            put("params", "EgIQAQ==")
+            if (!preview) put("params", "EgIQAQ==")
         }
         val request = Request.Builder()
             .url("https://www.youtube.com/youtubei/v1/search?prettyPrint=false")
@@ -273,7 +273,7 @@ class Innertube(
                     waiting.resumeWith(runCatching {
                         response.use {
                             if (it.code != 200) throw Issue(Issue.Kind.Search)
-                            youtubeTracks(parser.parseToJsonElement(it.body?.string() ?: throw Issue(Issue.Kind.Search)))
+                            youtubeTracks(parser.parseToJsonElement(it.body?.string() ?: throw Issue(Issue.Kind.Search)), preview)
                         }
                     }.recoverCatching { throw if (it is Issue) it else Issue(Issue.Kind.Search, it) })
                 }
@@ -818,21 +818,24 @@ class Innertube(
         }
 
         /** Collects every videoRenderer wherever it sits. */
-        fun youtubeTracks(json: JsonElement): List<Track> = when (json) {
+        fun youtubeTracks(json: JsonElement, includeShorts: Boolean = false): List<Track> = when (json) {
             is JsonObject -> {
-                val v = json["videoRenderer"] as? JsonObject
-                val id = valid(string(v?.get("videoId")), video = true)
-                val title = text(v?.get("title"))
+                val short = if (includeShorts) (json["shortsLockupViewModel"] ?: json["reelItemRenderer"]) as? JsonObject else null
+                val v = (json["videoRenderer"] as? JsonObject) ?: short
+                val endpoint = first("reelWatchEndpoint", short) as? JsonObject
+                val caption = first("primaryText", short) as? JsonObject
+                val id = valid(string(v?.get("videoId") ?: endpoint?.get("videoId")), video = true)
+                val title = text(v?.get("title")) ?: text(short?.get("headline")) ?: string(caption?.get("content"))
                 if (v != null && id != null && title != null) {
                     listOf(
                         Track(
-                            id = id, title = title, artist = text(v["ownerText"]) ?: "YouTube",
-                            duration = seconds(text(v["lengthText"])),
+                            id = id, title = title, artist = text(v["ownerText"] ?: v["shortBylineText"]) ?: "YouTube",
+                            duration = seconds(text(v["lengthText"])), isShort = short != null,
                         )
                     )
-                } else json.values.flatMap { youtubeTracks(it) }
+                } else json.values.flatMap { youtubeTracks(it, includeShorts) }
             }
-            is JsonArray -> json.flatMap { youtubeTracks(it) }
+            is JsonArray -> json.flatMap { youtubeTracks(it, includeShorts) }
             else -> emptyList()
         }
     }

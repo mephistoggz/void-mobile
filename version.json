@@ -1,6 +1,6 @@
 {
-  "version": "1.5.0",
-  "apk": "https://github.com/mephistoggz/void-mobile/raw/main/release/Void-1.5.0.apk",
-  "notes": "Flow preloads clips and AMVs. Hold for 2× playback, tune suggestions and revisit Flow history. Explore daily picks, Turkish lyric readings, shareable lyric cards, new widgets, icons and audio quality settings. All-time totals include available YouTube Music history.",
-  "notes_tr": "Akış’ta klipler ve AMV’ler önceden hazırlanıyor. Basılı tutarak 2× hızda izle, önerilerini düzenle ve Akış geçmişine dön. Keşif, sözlerin Türkçe okunuşu, söz paylaşımı, yeni widget’lar, simgeler ve ses kalitesi seçenekleri eklendi. Tüm zamanlar özeti erişilebilen YouTube Music geçmişini de içeriyor."
+  "version": "1.5.1",
+  "apk": "https://github.com/mephistoggz/void-mobile/raw/main/release/Void-1.5.1.apk",
+  "notes": "Flow keeps the bottom bar visible, prioritizes vertical videos and preloads parts of up to 10 upcoming videos. Preloading uses mobile data.",
+  "notes_tr": "Akış’ta alt menü artık görünür kalıyor. Dikey videolara öncelik veriliyor. Beklemeyi azaltmak için sıradaki 10 videoya kadar ön yükleme yapılabiliyor. Ön yükleme mobil veri kullanır."
 }

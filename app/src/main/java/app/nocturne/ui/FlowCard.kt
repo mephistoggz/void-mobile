@@ -141,7 +141,7 @@ internal fun FlowCard(
         if (fast) Text("▶▶  2×", color = Color.White, fontWeight = FontWeight.Bold,
             modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 78.dp)
                 .background(Color.Black.copy(.58f), CircleShape).padding(horizontal = 16.dp, vertical = 7.dp))
-        Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
+        Column(Modifier.align(Alignment.BottomCenter)
             .padding(start = 20.dp, end = 16.dp, bottom = if (compact) 8.dp else 22.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                 Column(Modifier.weight(1f).padding(end = 12.dp)) {

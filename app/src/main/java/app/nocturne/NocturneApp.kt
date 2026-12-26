@@ -29,6 +29,7 @@ class NocturneApp : Application(), ImageLoaderFactory {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     lateinit var http: OkHttpClient; private set
     lateinit var streamClient: OkHttpClient; private set
+    internal val flowCache by lazy { app.nocturne.playback.FlowCache(this) }
     lateinit var settings: Settings; private set
     lateinit var library: Library; private set
     lateinit var innertube: Innertube; private set

@@ -1,6 +1,7 @@
 package app.nocturne.net
 
 import app.nocturne.data.AudioQuality
+import app.nocturne.data.FeedMode
 import okhttp3.OkHttpClient
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.schabi.newpipe.extractor.NewPipe
@@ -33,13 +34,34 @@ data class AudioSource(
  * continue with the screen off and what downloads read from.
  */
 object Streams {
-    data class Video(val url: String, val quality: Int, val mime: String, val separateAudio: Boolean)
-    private class Entry(val sources: List<AudioSource>, val hls: String?, val expires: Long, val videos: List<Video>)
+    data class Video(val url: String, val quality: Int, val mime: String, val separateAudio: Boolean,
+                     val width: Int = 0, val height: Int = 0, val likes: Long = -1)
+    private class Entry(val sources: List<AudioSource>, val hls: String?, val expires: Long, val videos: List<Video>, val duration: Long)
+
+    // NewPipe performs several synchronous HTTP calls for each candidate. Share one deadline
+    // across those calls, without shortening the timeouts for normal playback or downloads.
+    private val probeDeadline = ThreadLocal<Long>()
 
     // Sound is already supplied by the original song, including for silent edits.
-    internal fun picture(videoId: String, limit: Int) = entry(videoId).videos
-        .filter { it.quality in 1..limit }
-        .maxWithOrNull(compareBy<Video> { it.quality }.thenBy { it.separateAudio }.thenBy { it.mime == "video/mp4" })
+    internal fun picture(videoId: String, limit: Int, mode: FeedMode): Video? {
+        probeDeadline.set(System.nanoTime() + 5_000_000_000L)
+        val info = try { entry(videoId) } finally { probeDeadline.remove() }
+        if (info.duration !in 20L..960L) return null
+        return portrait(info.videos, limit, mode)
+    }
+
+    internal fun portrait(videos: List<Video>, limit: Int, mode: FeedMode): Video? {
+        val range = when (mode) {
+            FeedMode.Normal -> return null
+            FeedMode.Amv -> 720..720
+            FeedMode.Clip -> 480..limit.coerceIn(480, 720)
+        }
+        val vertical = videos.filter { it.width in 480..720 && it.height > it.width }
+        // A mobile connection may have only a 720p rendition available.
+        return vertical.filter { it.width in range }.ifEmpty {
+            if (mode == FeedMode.Clip) vertical else emptyList()
+        }.maxWithOrNull(compareBy<Video> { it.quality }.thenBy { it.separateAudio }.thenBy { it.mime == "video/mp4" })
+    }
 
     fun preview(videoId: String, limit: Int): Pair<Video, AudioSource?>? {
         val entry = entry(videoId)
@@ -128,11 +150,12 @@ object Streams {
             val size = minOf(stream.height, stream.width).takeIf { it > 0 }
                 ?: stream.resolution.takeWhile { it.isDigit() }.toIntOrNull() ?: return@mapNotNull null
             if (size > 720 || !stream.content.startsWith("https://")) return@mapNotNull null
-            Video(stream.content, size, stream.format?.mimeType ?: return@mapNotNull null, stream.isVideoOnly)
+            Video(stream.content, size, stream.format?.mimeType ?: return@mapNotNull null, stream.isVideoOnly,
+                stream.width, stream.height, info.likeCount)
         }.distinctBy { Triple(it.quality, it.mime, it.separateAudio) }
         if (list.isEmpty() && hls == null && videos.isEmpty()) throw Issue(Issue.Kind.Stream)
         if (cache.size > 128) cache.entries.minByOrNull { it.value.expires }?.let { cache.remove(it.key, it.value) }
-        return Entry(list, hls, list.minOfOrNull { it.expires } ?: (now + 3 * 3600_000L), videos)
+        return Entry(list, hls, list.minOfOrNull { it.expires } ?: (now + 3 * 3600_000L), videos, info.duration)
     }
 
     private fun AudioStream.toSource(now: Long, duration: Long): AudioSource? {
@@ -161,7 +184,12 @@ object Streams {
                 builder.removeHeader(name)
                 values.forEach { builder.addHeader(name, it) }
             }
-            client.newCall(builder.build()).execute().use { response ->
+            val call = client.newCall(builder.build())
+            probeDeadline.get()?.let { deadline ->
+                if (deadline - System.nanoTime() <= 0) throw java.io.InterruptedIOException("Preview timeout")
+                call.timeout().deadlineNanoTime(deadline)
+            }
+            call.execute().use { response ->
                 if (response.code == 429) throw ReCaptchaException("reCaptcha Challenge requested", request.url())
                 return Response(
                     response.code, response.message, response.headers.toMultimap(),

@@ -19,8 +19,8 @@ android {
         applicationId = "app.nocturne"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "1.5.0"
+        versionCode = 13
+        versionName = "1.5.1"
         // Where the app looks for a newer version: a small file that names it and the address of its APK.
         buildConfigField(
             "String", "UPDATE_URL",

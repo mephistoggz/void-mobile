@@ -4,7 +4,11 @@
 
 YouTube Music listelerini Android telefonuna indir, çevrimdışı dinle. Arabaya geçtiğinde Android Auto ile kaldığın yerden devam et.
 
-**[Android için Void’i indir](https://github.com/mephistoggz/void-mobile/releases/latest/download/Void.apk)**
+**[Android için Void’i indir](https://github.com/mephistoggz/void-mobile/raw/main/release/Void-1.5.1.apk)**
+
+## Void 1.5.1
+
+Akış’ta alt menü artık görünür kalıyor. Dikey videolara öncelik veriliyor. Beklemeyi azaltmak için sıradaki 10 videoya kadar ön yükleme yapılabiliyor. Ön yükleme mobil veri kullanır.
 
 ## Void 1.5.0
 

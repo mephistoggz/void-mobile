@@ -14,39 +14,42 @@ import app.nocturne.data.Track
 import app.nocturne.net.ClipMatch
 import app.nocturne.net.Streams
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlin.math.abs
 
 internal data class Film(val candidate: Track, val video: Streams.Video)
 
-// Resolve a real video before publishing a card. The bounded workers race independent songs.
-internal suspend fun findFilm(app: NocturneApp, track: Track, mode: FeedMode): Film? {
-    val tried = hashSetOf<String>()
-    for (query in ClipMatch.queries(track, mode)) {
-        currentCoroutineContext().ensureActive()
-        val results = try { app.innertube.youtubeSearch(query, preview = true) }
+private val probes = Semaphore(5)
+
+internal fun selectFilm(mode: FeedMode, films: List<Film>): Film? =
+    if (mode == FeedMode.Amv) films.maxByOrNull { it.video.likes } else films.firstOrNull()
+
+// Bound metadata traffic across all workers. Preserve relevance order for hidden/equal likes.
+internal suspend fun findFilm(app: NocturneApp, track: Track, mode: FeedMode): Film? = coroutineScope {
+    val results = ClipMatch.queries(track, mode).map { query ->
+        async {
+            try { app.innertube.youtubeSearch(query, preview = true) }
             catch (e: CancellationException) { throw e }
-            catch (_: Exception) { continue }
-        for (candidate in ClipMatch.ranked(track, mode, results)) {
-            if (tried.size >= 3) return null
-            if (!tried.add(candidate.id)) continue
-            val stream = try {
-                coroutineScope {
-                    // Warm audio while the video URL is being resolved, before switching the pager.
-                    launch(Dispatchers.IO) {
-                        if (app.downloads.fileFor(track.id) == null)
-                            try { Streams.resolve(track.id, quality = app.audioQuality()) }
-                            catch (e: CancellationException) { throw e }
-                            catch (_: Exception) { /* ExoPlayer can still retry or use segmented audio. */ }
-                    }
-                    withContext(Dispatchers.IO) { Streams.picture(candidate.id, app.videoLimit()) }
-                }
-            }
-                catch (e: CancellationException) { throw e }
-                catch (_: Exception) { null }
-            if (stream != null) return Film(candidate, stream)
+            catch (_: Exception) { emptyList<Track>() }
+        }
+    }.awaitAll().flatten()
+    val limit = app.videoLimit()
+    val candidates = ClipMatch.ranked(track, mode, results).take(4)
+    suspend fun inspect(candidate: Track): Film? = withTimeoutOrNull(6500) {
+        probes.withPermit {
+            try {
+                runInterruptible(Dispatchers.IO) { Streams.picture(candidate.id, limit, mode) }
+                    ?.let { Film(candidate, it) }
+            } catch (e: CancellationException) { throw e }
+              catch (_: Exception) { null }
         }
     }
-    return null
+    if (mode == FeedMode.Amv) {
+        selectFilm(mode, candidates.map { async { inspect(it) } }.awaitAll().filterNotNull())
+    } else {
+        candidates.firstNotNullOfOrNull { inspect(it) }
+    }
 }
 
 internal fun NocturneApp.videoLimit(): Int {
@@ -177,9 +180,10 @@ internal class Preview(private val app: NocturneApp, private val track: Track, p
                 }
             })
             val media = MediaItem.Builder().setUri(picture.url).setMimeType(picture.mime).setMediaId(candidate.id).build()
-            val start = previewStart(candidate.duration) * 1000
+            val videoFactory = DefaultMediaSourceFactory(app).setDataSourceFactory(app.flowCache.factory)
+            ratio = picture.width.toFloat() / picture.height
             visual = movie
-            movie.setMediaSource(ClippingMediaSource(factory.createMediaSource(media), start, start + 20000000L))
+            movie.setMediaSource(ClippingMediaSource(videoFactory.createMediaSource(media), 0L, 20000000L))
             movie.seekTo(player.currentPosition.coerceAtLeast(0L))
             movie.prepare()
             if (withTimeoutOrNull(6500) { ready.await() } != true) return

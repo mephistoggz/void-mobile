@@ -27,8 +27,8 @@ object ClipMatch {
         val name = title(track)
         val by = artist(track)
         if (mode == FeedMode.Normal || name.isBlank() || by.isBlank()) return emptyList()
-        return if (mode == FeedMode.Amv) listOf("$by $name AMV", "$name $by anime edit")
-        else listOf("$by $name official music video", "$by $name")
+        return if (mode == FeedMode.Amv) listOf("$by $name AMV shorts", "$name $by anime edit")
+        else listOf("$by $name official vertical video", "$by $name music video shorts")
     }
 
     fun query(track: Track, mode: FeedMode) = queries(track, mode).firstOrNull().orEmpty()
@@ -43,7 +43,7 @@ object ClipMatch {
         return results.mapNotNull { candidate ->
             val text = words(candidate.title)
             val duration = candidate.duration
-            if (duration !in 20.0..960.0 || !contains(text, name)) return@mapNotNull null
+            if ((duration !in 20.0..960.0 && !(candidate.isShort && duration == 0.0)) || !contains(text, name)) return@mapNotNull null
             val gap = if (track.duration > 0) abs(track.duration - duration) else 0.0
             val owner = words(candidate.artist)
             val channel = artist(candidate).replace(" ", "") == by.replace(" ", "") && !owner.endsWith(" topic")
@@ -65,10 +65,10 @@ object ClipMatch {
                 val label = owner in setOf("netd muzik", "muzikplay", "poll production", "sony music turkiye", "dmc")
                 if (!marked && !channel && !label) return@mapNotNull null
                 if (track.duration > 0 && (duration > track.duration + 155 ||
-                        (duration < track.duration - 60 && !text.hasAny(portrait)))) return@mapNotNull null
+                        (duration < track.duration - 60 && !candidate.isShort && !text.hasAny(portrait)))) return@mapNotNull null
             }
             val score = (if (credited) 90 else 0) + (if (channel) 25 else 0) +
-                (if (official) 80 else if (marked) 32 else 0) + (if (text.hasAny(portrait)) 20 else 0) -
+                (if (official) 80 else if (marked) 32 else 0) + (if (candidate.isShort) 65 else if (text.hasAny(portrait)) 20 else 0) -
                 minOf(gap * .35, 30.0)
             candidate to score
         }.sortedByDescending { it.second }.map { it.first }.distinctBy { it.id }

@@ -114,8 +114,8 @@ fun AppRoot(model: AppModel) {
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 snackbarHost = { SnackbarHost(snackbars) },
                 bottomBar = {
-                    if (!model.showFeed) Column {
-                        MiniPlayer(env)
+                    Column {
+                        if (!model.showFeed) MiniPlayer(env)
                         NavBar(model, s)
                     }
                 },

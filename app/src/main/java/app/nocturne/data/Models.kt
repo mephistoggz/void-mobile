@@ -15,6 +15,7 @@ data class Track(
     val cover: String? = null,
     /** This track's entry in a YouTube Music playlist; needed to remove or move it there. */
     val setId: String? = null,
+    @kotlinx.serialization.Transient val isShort: Boolean = false,
 ) {
     val isLocal: Boolean get() = file != null
     val video: String? get() = if (file == null) id else null

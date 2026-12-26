@@ -1,10 +1,10 @@
-# Void Mobile 1.5.0
+# Void Mobile 1.5.1
 
-Void 1.5.0, 1.4.0 ile aynı anahtarla imzalandı. Paket adı `app.nocturne`, sürüm kodu 12. Uygulamayı kaldırmadan güncelleyebilirsin.
+Paket adı `app.nocturne`, sürüm kodu 13. 1.5.0 ile aynı anahtarla imzalandı.
 
 ## Akış
 
-Alt menüde **Ana Sayfa → Ara → Akış → Arşiv** sıralaması var. Ana sekmeler arasında sağa veya sola kaydırabilirsin. Keşif, ana sayfada Şarkıyı bul’un yanında.
+Alt menü Akış açıkken de görünür. Alt menüde **Ana Sayfa → Ara → Akış → Arşiv** sıralaması var. Ana sekmeler arasında sağa veya sola kaydırabilirsin. Keşif, ana sayfada Şarkıyı bul’un yanında.
 
 Akış’ta yukarı kaydırarak sonraki şarkıya, aşağı kaydırarak öncekine geç. Tek dokunuş duraklatır veya devam ettirir. Çift dokunuş favorilere ekler. Sağdaki kalbin altında yer alan **Listeye ekle** simgesiyle mevcut bir listeyi seçebilir veya yeni bir liste oluşturabilirsin. Liste seçimi sırasında önizleme durur. **Tamamını çal** ve liste işlemleri her zaman önerilen asıl kaydı kullanır.
 
@@ -14,9 +14,9 @@ Akış, uygulama temasından bağımsız olarak beyaz kontroller ve karartılmı
 - **AMV** şarkının ismiyle anime müzik videoları arar. Sanatçının yazılmadığı bazı videoları da başlık ve süreye göre değerlendirir. Eşleşmeler hatalı olabilir.
 - **Normal** hareketli kapakla yalnızca sesi çalar. Son seçtiğin mod hatırlanır.
 
-Her önizleme en fazla 20 saniye sürer. Ses her modda önerilen şarkının kendisinden gelir. Video ayrı ve sessiz oynar. Kliplerin farklı girişleri veya kısa montajlar nedeniyle görüntü müziğe tam uymayabilir. Dikey videolar uygun olduğunda ekranı doldurur. Yatay videoların oranı korunur. Video çözünürlüğü ölçümsüz Wi-Fi’da en fazla 720p, diğer bağlantılarda en fazla 480p olur.
+Her önizleme en fazla 20 saniye sürer. Ses her modda önerilen şarkının kendisinden gelir. Video ayrı ve sessiz oynar. Kliplerin farklı girişleri veya kısa montajlar nedeniyle görüntü müziğe tam uymayabilir. Klip ve AMV için yalnızca boyu eninden uzun videolar seçilir. Klipler en az 480p olur. Ölçümsüz Wi-Fi’da 720p, diğer bağlantılarda varsa 480p tercih edilir. AMV için her bağlantıda 720p aranır. İki aramanın sonuçları birleştirilir. Şarkıyla en iyi eşleşen en fazla dört adaydan ölçü ve süre koşullarını karşılayanlar arasında görünen beğeni sayısı en yüksek olan seçilir. Sayılar eşitse veya hepsi gizliyse eşleşme sırası kullanılır.
 
-Klip ve AMV modlarında üç arama aynı anda yürütülebilir. Yalnızca eşleşen video adresi bulunan şarkılar sıraya alınır. Oynatıcı ses ve görüntüyü birlikte hazırlar. Görüntü alınamazsa kart atlanır. İlk açılış, hızla art arda kaydırma ve zayıf bağlantıda bekleme olabilir. Sonraki kartın hazırlanması mobil veri kullanabilir.
+Akış, sıradaki kartı oynatıcıda hazırlar. Arkasındaki dokuz videonun her birinden ölçümsüz Wi-Fi’da en fazla 512 KiB, diğer bağlantılarda 256 KiB önceden indirir. Bu sırada yalnızca iki ön yükleme aynı anda çalışır. Video önbelleği 16 MiB ile sınırlıdır. Öneriler dinleme geçmişine bağlı kalır. İlk açılış, art arda hızlı kaydırma, az sayıda dikey eşleşme veya zayıf bağlantıda bekleme olabilir. Önyükleme mobil veri kullanır.
 
 Basılı tutarak geçici olarak 2× hızda oynat. Üç nokta menüsündeki **İlgileniyorum** ve **İlgilenmiyorum** seçimleri sonraki önerileri etkiler. İlgilenmediğin şarkı hemen geçilir. Sağ üstteki saatten **Akış geçmişi** açılır. Oynatılan son 1000 farklı önizleme tutulur. 1.4.0 dönemindeki kayıtların sadece bilgileri bulunanları görünebilir.
 
@@ -70,7 +70,7 @@ Hesap değişiminde eski hesaptan gelen kayıtlar temizlenir. Ayarlar cihazda ko
 JDK 17, Android SDK 35 ve projenin Gradle sarmalayıcısı kullanılır. Kaynak arşivi özel anahtar veya parola içermez. İmzalı güncelleme için kendi anahtarını ve signing.properties dosyanı proje kökündeki signing dizininde yerel olarak tut. Anahtarsız release derlemeleri projenin mevcut ayarı gereği debug anahtarına döner.
 
 ```sh
-./gradlew testDebugUnitTest --tests '*DiscoveryTest' --tests '*FlowTest' --tests '*Update15Test' --tests '*PreviewAndLyricsTest'
+./gradlew testDebugUnitTest --tests '*DiscoveryTest' --tests '*FlowTest' --tests '*VerticalFeedTest' --tests '*Update15Test' --tests '*PreviewAndLyricsTest'
 ./gradlew assembleRelease
 ```
 

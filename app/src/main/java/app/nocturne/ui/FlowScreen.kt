@@ -18,6 +18,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.nocturne.playback.Preview
 import app.nocturne.playback.Film
 import app.nocturne.playback.findFilm
+import app.nocturne.playback.VIDEO_AHEAD
+import app.nocturne.playback.hasVideoRoom
+import app.nocturne.playback.videoLimit
+import app.nocturne.net.Streams
 import androidx.compose.ui.draw.alpha
 import app.nocturne.data.FeedMode
 import app.nocturne.data.Discovery
@@ -79,6 +83,7 @@ private fun PreviewFeed(env: RowEnv, remote: List<Track>, mode: FeedMode, onFull
     var finished by remember { mutableStateOf(false) }
     val pager = rememberPagerState { picks.size + 1 }
     val page = pager.settledPage
+    var foreground by remember { mutableStateOf(false) }
     // Fetch a small group of radios ahead of the last card. Never substitute unrelated charts.
     LaunchedEffect(retry) {
         finished = false
@@ -86,8 +91,9 @@ private fun PreviewFeed(env: RowEnv, remote: List<Track>, mode: FeedMode, onFull
         val workers = if (mode == FeedMode.Normal) emptyList() else List(3) {
             launch {
                 for (pick in queue) {
-                    snapshotFlow { pager.settledPage >= picks.size - 3 }.first { it }
+                    snapshotFlow { foreground && hasVideoRoom(pager.settledPage, picks.size) }.first { it }
                     val film = withTimeoutOrNull(12000) { findFilm(model.app, pick.track, mode) } ?: continue
+                    snapshotFlow { foreground && hasVideoRoom(pager.settledPage, picks.size) }.first { it }
                     if (films.values.none { it.candidate.id == film.candidate.id }) {
                         films[pick.track.id] = film
                         picks.add(pick)
@@ -97,7 +103,8 @@ private fun PreviewFeed(env: RowEnv, remote: List<Track>, mode: FeedMode, onFull
         }
         val firstCursor = cursor
         while (cursor < seeds.size && !failure) {
-            snapshotFlow { pager.settledPage >= picks.size - 4 }.first { it }
+            snapshotFlow { foreground && (if (mode == FeedMode.Normal) pager.settledPage >= picks.size - 4
+                else hasVideoRoom(pager.settledPage, picks.size)) }.first { it }
             val batch = seeds.drop(cursor).take(3)
             // Use the first usable radio immediately. Fill the rest of the batch in parallel.
             val ready = Channel<Pair<Track, List<Track>>?>(batch.size)
@@ -136,7 +143,6 @@ private fun PreviewFeed(env: RowEnv, remote: List<Track>, mode: FeedMode, onFull
         finished = true
     }
 
-    var foreground by remember { mutableStateOf(false) }
     var consecutiveFailures by remember { mutableIntStateOf(0) }
     var attempt by remember { mutableIntStateOf(0) }
     var menuOpen by remember(page, picks.getOrNull(page)?.track?.id) { mutableStateOf(false) }
@@ -148,6 +154,33 @@ private fun PreviewFeed(env: RowEnv, remote: List<Track>, mode: FeedMode, onFull
     // Keep the next composition when it becomes current. A prefetched card must never
     // play, request focus, write history or affect ranking until the page settles.
     val visible = foreground && !menuOpen && !model.showIdentify && model.dialog == null && !model.showPlayer && !model.showRecap
+    // A sparse catalog or a broken connection must not leave the last page spinning forever.
+    var stalled by remember(page, retry, picks.size) { mutableStateOf(false) }
+    LaunchedEffect(visible, page, picks.size, finished, retry) {
+        if (visible && mode != FeedMode.Normal && !finished && page >= picks.size) {
+            delay(15000)
+            stalled = true
+        }
+    }
+    // The next card already buffers via ExoPlayer. Warm only the starts of the remaining cards.
+    if (visible && mode != FeedMode.Normal) {
+        val bytes = remember { if (model.app.videoLimit() == 720) 512L * 1024 else 256L * 1024 }
+        for (index in page + 2..minOf(page + VIDEO_AHEAD, picks.lastIndex)) {
+            val track = picks[index].track
+            val film = films[track.id] ?: continue
+            key(film.candidate.id) {
+                LaunchedEffect(film) {
+                    model.app.flowCache.warm(film.video.url, bytes)
+                    // Resolve audio only for accepted songs, never for rejected candidates.
+                    runInterruptible(Dispatchers.IO) {
+                        if (model.app.downloads.fileFor(track.id) == null)
+                            try { Streams.resolve(track.id, quality = model.app.audioQuality()) }
+                            catch (_: Exception) { /* retry on playback */ }
+                    }
+                }
+            }
+        }
+    }
     val slots = mutableMapOf<Int, Preview>()
     for (index in page..page + 1) {
         val pick = picks.getOrNull(index) ?: break
@@ -235,6 +268,7 @@ private fun PreviewFeed(env: RowEnv, remote: List<Track>, mode: FeedMode, onFull
             Column(Modifier.fillMaxSize().padding(36.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                 val message = when {
                     seeds.isEmpty() -> s.noSeeds
+                    stalled && !finished -> s.feedError
                     !finished -> null
                     failure -> s.feedError
                     mode != FeedMode.Normal -> if (s.turkish) "Şu an başka uygun video bulunamadı." else "No more matching videos available."
