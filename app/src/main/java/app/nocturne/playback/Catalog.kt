@@ -22,7 +22,7 @@ class Catalog(
             MediaMetadata.Builder().setTitle(title).setIsBrowsable(true).setIsPlayable(false).setMediaType(type).build()
         ).build()
 
-    val root: MediaItem get() = folder(ROOT, "Void", MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
+    val root: MediaItem get() = folder(ROOT, "Void Music", MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
 
     /** The songs of a list by its key, or null when there is no such list. */
     fun tracks(key: String): List<Track>? {

@@ -116,6 +116,12 @@ data class LibraryData(
     )
 
     fun resolve(ids: List<String>): List<Track> = ids.mapNotNull { tracks[it] }
+    // Preserve the device's newest-first order. Remote entries may have no local metadata.
+    // Only merge for display. Importing them as plays would echo history and inflate stats.
+    fun listeningHistory(remote: List<Track>, older: List<Track> = emptyList(), limit: Int = Int.MAX_VALUE): List<Track> =
+        (history.asSequence().mapNotNull { tracks[it] } + remote.asSequence() + older.asSequence())
+            .distinctBy { it.id }.take(limit).toList()
+
     fun isFavorite(id: String) = id in favorites
     fun add(track: Track): LibraryData = copy(tracks = tracks + (track.id to merge(tracks[track.id], track)))
     fun addAll(more: List<Track>): LibraryData {
@@ -172,17 +178,25 @@ enum class StarterMix(val title: String, val color: Long, val songs: List<Triple
     }
 }
 
-fun LibraryData.withStarterMixes(newId: () -> String): LibraryData {
-    var next = this
-    val lists = lists.toMutableList()
-    for (mix in StarterMix.entries) {
-        next = next.addAll(mix.tracks.filter { it.id !in next.tracks })
-        lists += Playlist(id = newId(), name = mix.title, ids = mix.tracks.map { it.id }, starter = mix.name)
+/** Only retire lists that still match the complete built-in template. */
+fun LibraryData.retireStarterMixes(): LibraryData {
+    if (lists.none { it.starter != null }) return this
+    val retired = mutableSetOf<String>()
+    val kept = lists.mapNotNull { list ->
+        val mix = StarterMix.named(list.starter) ?: return@mapNotNull list
+        if (list.name == mix.title && list.ids == mix.songs.map { it.first } &&
+            list.sourceId == null && list.id !in listCovers) {
+            retired.add(list.id)
+            null
+        } else list.copy(starter = null)
     }
-    return next.copy(lists = lists, installedStarterMixes = true)
+    return copy(
+        lists = kept,
+        listOrder = listOrder.filterNot { it in retired },
+        recentLists = recentLists.filterNot { it.kind == "local" && it.id in retired },
+    )
 }
 
-/** "3:07" or "1:02:45". */
 fun stamp(seconds: Double): String {
     val total = seconds.toLong().coerceAtLeast(0)
     val h = total / 3600

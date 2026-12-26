@@ -268,6 +268,8 @@ class PlaybackService : MediaLibraryService() {
         blend.onMix = ::noteMix
         applySound(app.settings.value)
         player = ExoPlayer.Builder(this, renderers)
+            .setLoadControl(androidx.media3.exoplayer.DefaultLoadControl.Builder()
+                .setBufferDurationsMs(15000, 50000, 750, 2200).build())
             .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(resolving))
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
@@ -297,7 +299,16 @@ class PlaybackService : MediaLibraryService() {
         scope.launch { app.settings.state.collect { applySound(it) } }
         scope.launch { app.sleep.state.collectLatest { sleep(it) } }
         // The heart in the notification follows the favourites, wherever they are changed.
-        scope.launch { app.library.state.map { it.favorites }.distinctUntilChanged().collect { session?.setCustomLayout(buttons()) } }
+        scope.launch { app.library.state.map { it.favorites }.distinctUntilChanged().collect { session?.setCustomLayout(buttons()); showOutside() } }
+        scope.launch {
+            while (true) {
+                delay(2000)
+                if (player.isPlaying && PlayerWidget.placed(app)) {
+                    if (PlayerWidget.now?.cover == null && coverJob == null) showOutside()
+                    PlayerWidget.tick(app, player.currentPosition)
+                }
+            }
+        }
         showOutside()
     }
 
@@ -409,14 +420,24 @@ class PlaybackService : MediaLibraryService() {
             return
         }
         val known = PlayerWidget.now?.takeIf { it.id == track.id }?.cover
-        PlayerWidget.show(this, PlayerWidget.Now(track.id, track.title, track.artist, player.isPlaying, known))
+        PlayerWidget.show(this, PlayerWidget.Now(track.id, track.title, track.artist, player.isPlaying, known,
+            player.currentPosition.coerceAtLeast(0), player.duration.takeIf { it > 0 } ?: (track.duration * 1000).toLong(),
+            track, buildList {
+                var index = player.currentMediaItemIndex
+                for (n in 0..2) {
+                    if (index == C.INDEX_UNSET || player.currentTimeline.isEmpty) break
+                    index = player.currentTimeline.getNextWindowIndex(index, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled)
+                    if (index == C.INDEX_UNSET) break
+                    add(player.getMediaItemAt(index).toTrack())
+                }
+            }))
         if (known != null || !PlayerWidget.placed(this)) return
         coverJob = scope.launch {
             val source = app.downloads.coverFor(track.id) ?: track.coverUrl ?: return@launch
-            val request = ImageRequest.Builder(this@PlaybackService).data(source).size(256).allowHardware(false).build()
+            val request = ImageRequest.Builder(this@PlaybackService).data(source).size(560).allowHardware(false).build()
             val bitmap = (runCatching { imageLoader.execute(request).drawable }.getOrNull() as? BitmapDrawable)?.bitmap ?: return@launch
             val now = PlayerWidget.now ?: return@launch
-            if (now.id == track.id) PlayerWidget.show(this@PlaybackService, now.copy(cover = PlayerWidget.tile(bitmap)))
+            if (now.id == track.id) PlayerWidget.show(this@PlaybackService, now.copy(cover = bitmap))
         }
     }
 
@@ -552,9 +573,25 @@ class PlaybackService : MediaLibraryService() {
         return ImmutableList.copyOf(all.subList(from, to))
     }
 
+    private var nextLookup: Job? = null
+    private fun prepareNextAddress() {
+        nextLookup?.cancel()
+        if (!player.isPlaying || !player.hasNextMediaItem()) return
+        val item = player.getMediaItemAt(player.nextMediaItemIndex)
+        if (item.localConfiguration?.uri?.scheme != SCHEME || app.downloads.fileFor(item.mediaId) != null) return
+        nextLookup = scope.launch {
+            delay(1600)
+            if (player.isPlaying) kotlinx.coroutines.runInterruptible(Dispatchers.IO) {
+                try { Streams.resolve(item.mediaId, quality = app.audioQuality()) } catch (_: Exception) { }
+            }
+        }
+    }
+
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
-            if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_MEDIA_METADATA_CHANGED)) {
+            if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_IS_PLAYING_CHANGED,
+                    Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED, Player.EVENT_TIMELINE_CHANGED)) prepareNextAddress()
+            if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_MEDIA_METADATA_CHANGED, Player.EVENT_TIMELINE_CHANGED, Player.EVENT_POSITION_DISCONTINUITY, Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED)) {
                 showOutside()
             }
         }

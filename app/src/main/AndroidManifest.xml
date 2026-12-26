@@ -73,6 +73,43 @@
             </intent-filter>
         </service>
 
+        <receiver android:name=".playback.DotWidget" android:exported="false" android:label="@string/widget_dot">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_dot" />
+        </receiver>
+
+        <receiver android:name=".playback.PortraitWidget" android:exported="false" android:label="@string/widget_portrait">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_portrait" />
+        </receiver>
+
+        <receiver android:name=".playback.WideWidget" android:exported="false" android:label="@string/widget_wide">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_wide" />
+        </receiver>
+
+        <activity android:name=".playback.WidgetShareActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+        <receiver android:name=".playback.AuraWidget" android:exported="false" android:label="@string/widget_aura">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_aura" />
+        </receiver>
+        <receiver android:name=".playback.TowerWidget" android:exported="false" android:label="@string/widget_tower">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_tower" />
+        </receiver>
+        <receiver android:name=".playback.PanoramaWidget" android:exported="false" android:label="@string/widget_panorama">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_panorama" />
+        </receiver>
+        <receiver android:name=".playback.VinylWidget" android:exported="false" android:label="@string/widget_vinyl">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_vinyl" />
+        </receiver>
+        <receiver android:name=".playback.SquareWidget" android:exported="false" android:label="@string/widget_square">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_square" />
+        </receiver>
+
         <receiver android:name=".playback.MiniWidget" android:exported="false" android:label="@string/widget_mini">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_mini" />

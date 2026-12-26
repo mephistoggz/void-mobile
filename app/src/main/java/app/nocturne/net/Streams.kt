@@ -47,7 +47,16 @@ object Streams {
         probeDeadline.set(System.nanoTime() + 5_000_000_000L)
         val info = try { entry(videoId) } finally { probeDeadline.remove() }
         if (info.duration !in 20L..960L) return null
-        return portrait(info.videos, limit, mode)
+        return forPlayback(info.videos, limit, mode)
+    }
+
+    internal fun forPlayback(videos: List<Video>, limit: Int, mode: FeedMode): Video? {
+        portrait(videos, limit, mode)?.let { return it }
+        if (mode != FeedMode.Clip) return null
+        val usable = videos.filter { it.width > 0 && it.height > 0 && it.quality in 360..720 }
+        return usable.filter { it.quality <= limit }.ifEmpty { usable }.maxWithOrNull(
+            compareBy<Video> { it.quality }.thenBy { it.separateAudio }.thenBy { it.mime == "video/mp4" })
+
     }
 
     internal fun portrait(videos: List<Video>, limit: Int, mode: FeedMode): Video? {
@@ -75,7 +84,8 @@ object Streams {
 
 
     private val cache = ConcurrentHashMap<String, Entry>()
-    private val locks = Array(128) { Any() }
+    // Different tracks must never block one another on a hash collision.
+    private val pending = ConcurrentHashMap<String, java.util.concurrent.CompletableFuture<Entry>>()
     @Volatile private var ready = false
 
     @Synchronized
@@ -91,9 +101,22 @@ object Streams {
 
     private fun entry(videoId: String): Entry {
         check(ready) { "Streams.init was not called" }
-        return synchronized(locks[videoId.hashCode() and (locks.size - 1)]) {
-            cache[videoId]?.takeIf { it.expires - 60_000 > System.currentTimeMillis() } ?: fetch(videoId).also { cache[videoId] = it }
+        fun current() = cache[videoId]?.takeIf { it.expires - 60_000 > System.currentTimeMillis() }
+        current()?.let { return it }
+        val task = java.util.concurrent.CompletableFuture<Entry>()
+        pending.putIfAbsent(videoId, task)?.let { prior ->
+            try { return prior.get() }
+            catch (e: InterruptedException) { Thread.currentThread().interrupt(); throw java.io.InterruptedIOException() }
+            catch (e: java.util.concurrent.ExecutionException) { throw Issue(Issue.Kind.Stream, e.cause ?: e) }
         }
+        try {
+            val result = current() ?: fetch(videoId).also { cache[videoId] = it }
+            task.complete(result)
+            return result
+        } catch (e: Throwable) {
+            task.completeExceptionally(e)
+            throw e
+        } finally { pending.remove(videoId, task) }
     }
 
     internal fun pickAudio(sources: List<AudioSource>, quality: AudioQuality, compatible: Boolean = false): AudioSource {

@@ -136,6 +136,7 @@ fun AppRoot(model: AppModel) {
                             Screen.Downloads -> DownloadsScreen(env)
                             Screen.LocalFiles -> LocalFilesScreen(env)
                             Screen.Settings -> SettingsScreen(env)
+                            is Screen.SettingsDetail -> SettingsScreen(env, screen.section)
                             Screen.SignIn -> SignInScreen(env)
                             Screen.Equalizer -> EqualizerScreen(env)
                             Screen.Import -> ImportScreen(env)

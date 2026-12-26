@@ -111,7 +111,7 @@ internal fun lyricImage(track: Track?, quote: String): Bitmap {
     canvas.drawRect(88f, 1550f, 196f, 1559f, ink)
     ink.color = Color.WHITE
     ink.textSize = 54f
-    canvas.drawText(TextUtils.ellipsize(track?.title ?: "Void", ink, 900f, TextUtils.TruncateAt.END).toString(), 88f, 1660f, ink)
+    canvas.drawText(TextUtils.ellipsize(track?.title ?: "Void Music", ink, 900f, TextUtils.TruncateAt.END).toString(), 88f, 1660f, ink)
     ink.typeface = Typeface.DEFAULT
     ink.color = lilac
     ink.textSize = 41f

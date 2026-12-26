@@ -8,6 +8,17 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 
 class IdentifyTile : TileService() {
+    override fun onStartListening() {
+        super.onStartListening()
+        qsTile?.apply {
+            val title = getString(R.string.tile_title)
+            if (label?.toString() != title) {
+                label = title
+                updateTile()
+            }
+        }
+    }
+
     override fun onClick() {
         super.onClick()
         if (isLocked) unlockAndRun { open() } else open()

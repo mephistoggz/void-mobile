@@ -118,7 +118,7 @@ private fun ThemeCard(title: String, note: String, seed: Color?, selected: Boole
 }
 
 /**
- * The first-run questions: which theme, then whether to pair a Google account. Shown once, over
+ * The first-run questions: theme, optional shortcut, then whether to pair a Google account. Shown once, over
  * everything else, and never again once answered or skipped.
  */
 @Composable
@@ -128,6 +128,7 @@ fun Onboarding(env: RowEnv) {
     val palette = LocalPalette.current
     val prefs by model.settings.state.collectAsStateWithLifecycle()
     val account by model.account.state.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
     var step by rememberSaveable { mutableIntStateOf(0) }
     val finish = { model.settings.update { it.copy(onboarded = true) } }
 
@@ -146,7 +147,7 @@ fun Onboarding(env: RowEnv) {
     }
     DisposableEffect(Unit) { onDispose { model.demoSeed = null } }
     // Signing in on the last step is the end of the questions.
-    LaunchedEffect(account.signedIn, step) { if (account.signedIn && step > 0) finish() }
+    LaunchedEffect(account.signedIn, step) { if (account.signedIn && step >= 2) finish() }
     BackHandler(enabled = step > 0) { step-- }
 
     Box(
@@ -171,24 +172,50 @@ fun Onboarding(env: RowEnv) {
                         },
                         actions = {
                             Button(
-                                onClick = { if (account.signedIn) finish() else step = 1 },
+                                onClick = { step = 1 },
                                 contentPadding = PaddingValues(vertical = 15.dp), modifier = Modifier.fillMaxWidth(),
                             ) { Text(s.next2, fontWeight = FontWeight.SemiBold) }
                         },
                     )
                     1 -> Page(
-                        mark = true, step = 1, title = s.syncTitle, note = s.syncNote,
+                        mark = true, step = 1, title = context.getString(app.nocturne.R.string.tile_title),
+                        note = if (s.turkish) "Çevrende çalan şarkıyı bul. Void Echo’yu denetim merkezine eklemek ister misin?"
+                            else "Identify songs around you. Add Void Echo to Quick Settings?",
+                        body = {
+                            Text(if (android.os.Build.VERSION.SDK_INT < 33) {
+                                if (s.turkish) "Denetim merkezini aç, Düzenle’ye dokun ve Void Echo’yu ekle."
+                                else "Open Quick Settings, tap Edit and add Void Echo."
+                            } else if (s.turkish) "Daha sonra Ayarlar’dan da ekleyebilirsin."
+                              else "You can also add it later in Settings.",
+                                style = MaterialTheme.typography.bodySmall, color = palette.muted)
+                        },
+                        actions = {
+                            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                                Button(onClick = {
+                                    requestEcho(context, s.turkish)
+                                    step = 2
+                                }, contentPadding = PaddingValues(vertical = 15.dp), modifier = Modifier.fillMaxWidth()) {
+                                    Text(if (s.turkish) "Ekle" else "Add")
+                                }
+                            }
+                            TextButton(onClick = { step = 2 }, modifier = Modifier.fillMaxWidth()) {
+                                Text(if (android.os.Build.VERSION.SDK_INT >= 33) s.notNow else s.next2)
+                            }
+                        },
+                    )
+                    2 -> Page(
+                        mark = true, step = 2, title = s.syncTitle, note = s.syncNote,
                         body = {},
                         actions = {
                             Button(
-                                onClick = { step = 2 },
+                                onClick = { step = 3 },
                                 contentPadding = PaddingValues(vertical = 15.dp), modifier = Modifier.fillMaxWidth(),
                             ) { Text(s.signInGoogle, fontWeight = FontWeight.SemiBold) }
                             TextButton(onClick = finish, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) { Text(s.notNow) }
                         },
                     )
                     else -> Box(Modifier.fillMaxSize().background(palette.canvas)) {
-                        SignInPane(env, onBack = { step = 1 }, onDone = finish)
+                        SignInPane(env, onBack = { step = 2 }, onDone = finish)
                     }
                 }
             }
@@ -212,9 +239,9 @@ private fun Page(
             )
             body()
         }
-        // Which of the two questions this is.
+        // Which of the three questions this is.
         Row(Modifier.align(Alignment.CenterHorizontally).padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            repeat(2) { i ->
+            repeat(3) { i ->
                 Box(
                     Modifier.height(4.dp).width(if (i == step) 22.dp else 8.dp).clip(CircleShape)
                         .background(if (i == step) palette.accent else palette.ink.copy(alpha = 0.22f))

@@ -80,6 +80,9 @@ fun LibraryScreen(env: RowEnv) {
     val s = LocalStrings.current
     val library by model.library.state.collectAsStateWithLifecycle()
     val account by model.account.state.collectAsStateWithLifecycle()
+    val historySize = remember(library.history, library.tracks, account.history, account.older) {
+        library.listeningHistory(account.history, account.older.orEmpty()).size
+    }
     val shelves = remember(library.lists, library.accountLists, library.listOrder, account.signedIn) {
         library.shelves(account.signedIn)
     }
@@ -103,7 +106,7 @@ fun LibraryScreen(env: RowEnv) {
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Shortcut(Icons.Rounded.History, s.history, s.trackCount((library.history + account.history.map { it.id }).distinct().size), Modifier.weight(1f)) {
+                        Shortcut(Icons.Rounded.History, s.history, s.trackCount(historySize), Modifier.weight(1f)) {
                             model.open(Screen.History)
                         }
                         Shortcut(Icons.Rounded.AudioFile, s.localFiles, s.trackCount(library.localFiles.size), Modifier.weight(1f)) {
@@ -267,12 +270,21 @@ fun HistoryScreen(env: RowEnv) {
     val model = env.model
     val library by model.library.state.collectAsStateWithLifecycle()
     val account by model.account.state.collectAsStateWithLifecycle()
-    val tracks = remember(library.history, library.tracks, account.history) {
-        (library.resolve(library.history) + account.history).distinctBy { it.id }
+    val prefs by model.settings.state.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(account.history) {
+        if (account.history.isNotEmpty()) model.account.extendHistory()
     }
-    TrackListPage(s.history, tracks, env, s.nothingHere, "hist", actions = {
+    val tracks = remember(library.history, library.tracks, account.history, account.older) {
+        library.listeningHistory(account.history, account.older.orEmpty())
+    }
+    val empty = when {
+        account.reading -> s.readingHistory
+        account.readFailed -> s.historyProblem
+        else -> s.nothingHere
+    }
+    TrackListPage(s.history, tracks, env, empty, "hist", actions = {
         IconButton(onClick = { model.open(Screen.FlowHistory) }) { Icon(Icons.Rounded.History, s.flowHistory) }
-        if (account.history.isNotEmpty()) {
+        if (account.signedIn && prefs.readHistory && !account.reading) {
             IconButton(onClick = { model.account.sync() }) { Icon(Icons.Rounded.Sync, s.syncNow) }
         }
         if (library.history.isNotEmpty()) {

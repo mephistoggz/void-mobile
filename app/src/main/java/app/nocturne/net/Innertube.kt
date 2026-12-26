@@ -138,10 +138,30 @@ class Innertube(
                 else -> Issue.Kind.Write
             }
             try {
+                // A dismissed feed must release its pending radio requests immediately.
+                if (path == "next") return@withContext kotlinx.coroutines.suspendCancellableCoroutine<JsonElement> { result ->
+                    val pending = http.newCall(request)
+                    result.invokeOnCancellation { pending.cancel() }
+                    pending.enqueue(object : okhttp3.Callback {
+                        override fun onFailure(call: okhttp3.Call, e: IOException) {
+                            result.resumeWith(Result.failure(e))
+                        }
+                        override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
+                            result.resumeWith(runCatching {
+                                response.use {
+                                    if (it.code != 200) throw Issue(kind, code = it.code)
+                                    parser.parseToJsonElement(it.body?.string() ?: throw Issue(kind))
+                                }
+                            })
+                        }
+                    })
+                }
                 http.newCall(request).execute().use { response ->
                     if (response.code != 200) throw Issue(kind, code = response.code)
                     parser.parseToJsonElement(response.body?.string() ?: throw Issue(kind))
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Issue) {
                 throw e
             } catch (e: IOException) {
@@ -309,13 +329,37 @@ class Innertube(
     // region Account
 
     /** Recent shelves only. Keep this separate from the local diary and its play counts. */
-    suspend fun musicHistory(): List<Track> {
+    suspend fun musicHistory(): List<Track> = historySnapshot().first
+
+    suspend fun historySnapshot(): Pair<List<Track>, List<Link>> {
         if (credentials == null) throw Issue(Issue.Kind.SignedOut)
         val reply = call(buildJsonObject { put("browseId", "FEmusic_history") })
-        return historyRows(reply)
+        val lists = recentPlaylists(reply, true)
+        val tracks = try { historyRows(reply) } catch (e: Issue) {
+            if (lists.isEmpty()) throw e else emptyList()
+        }
+        return tracks to lists
     }
 
-    // Walk the history shelves only when all-time recap is opened. No write-back.
+    suspend fun recentShelves(): List<Link> {
+        val owner = credentials ?: return emptyList()
+        val channel = page
+        val user = authUser
+        val results = mutableListOf<Link>()
+        for (id in listOf("FEmusic_home", "FEmusic_library_landing")) {
+            coroutineContext.ensureActive()
+            if (credentials !== owner || channel != page || user != authUser) return emptyList()
+            try {
+                val data = call(buildJsonObject { put("browseId", id) })
+                results += recentPlaylists(data, false)
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+              catch (_: Exception) { continue }
+            if (results.isNotEmpty()) break
+        }
+        return results
+    }
+
+    // Walk the history shelves when history or the all-time recap is opened. No write-back.
     suspend fun extendedHistory(): List<Track> {
         val identity = credentials ?: return emptyList()
         val channel = page
@@ -510,6 +554,16 @@ class Innertube(
         internal fun trackingUrl(raw: String?) = raw?.toHttpUrlOrNull()?.takeIf {
             it.isHttps && it.port == 443 && it.host in setOf("music.youtube.com", "www.youtube.com") &&
                 it.username.isEmpty() && it.password.isEmpty() && it.encodedPath == "/api/stats/playback"
+        }
+
+        internal fun recentPlaylists(reply: JsonElement, history: Boolean): List<Link> {
+            val titles = setOf("listen again", "recently played", "recent playlists", "play again",
+                "yeniden dinle", "tekrar dinle", "tekrar çal", "son dinlenenler", "son çalınanlar",
+                "son dinlediğin listeler", "son dinlenen çalma listeleri", "son dinlediklerin")
+            val rows = if (history) items(reply, null).mapNotNull { (it as? Item.Page)?.link }
+                else sections(reply, null).filter { it.title.trim().lowercase() in titles }.flatMap { it.links }
+            return rows.filter { it.id.startsWith("VL") && it.id.length > 2 && it.title.isNotBlank() }
+                .distinctBy { it.id }.take(12)
         }
 
         internal fun historyRows(reply: JsonElement): List<Track> {

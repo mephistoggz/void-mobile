@@ -49,6 +49,7 @@ import app.nocturne.data.Span
 import app.nocturne.ui.Dialog
 import app.nocturne.ui.MenuTarget
 import app.nocturne.ui.Screen
+import app.nocturne.ui.SettingsSection
 import app.nocturne.ui.Tab
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
@@ -161,6 +162,9 @@ class ScreensTest {
         app.settings.update { it.copy(theme = ThemeMode.Adaptive) }
         shot("00-onboarding-adaptive", 3000)
         rule.onNodeWithText("Devam").performClick()
+        shot("00-onboarding-echo")
+        rule.onNodeWithText("Şimdi değil").performClick()
+        rule.waitForIdle()
         shot("00-onboarding-sync")
         rule.onNodeWithText("Şimdi değil").performClick()
         rule.waitForIdle()
@@ -194,6 +198,7 @@ class ScreensTest {
         }
 
         // A playlist with a cover of the user's own, and lists that were played from.
+        val chill = app.library.createPlaylist("Chill", songs.take(2))
         val mine = app.library.createPlaylist("Gece yolculuğu", songs)
         val picture = File(app.cacheDir, "cover.png")
         Bitmap.createBitmap(600, 400, Bitmap.Config.ARGB_8888).also { bitmap ->
@@ -203,7 +208,7 @@ class ScreensTest {
             picture.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
         check(app.covers.choose(mine, Uri.fromFile(picture)))
-        app.library.recordList(RecentList("local", app.library.data.lists.first { it.starter == "Chill" }.id, "Chill"))
+        app.library.recordList(RecentList("local", chill, "Chill"))
         app.library.recordList(RecentList("local", mine, "Gece yolculuğu"))
 
         rule.runOnUiThread { model.select(Tab.Library) }
@@ -240,6 +245,11 @@ class ScreensTest {
         shot("14-delete-account-playlist")
         rule.runOnUiThread { model.dialog = null; model.back(); model.open(Screen.Settings) }
         shot("15-settings")
+        rule.runOnUiThread { model.open(Screen.SettingsDetail(SettingsSection.Personalize)) }
+        shot("15-icons")
+        rule.runOnUiThread { model.back(); model.open(Screen.SettingsDetail(SettingsSection.Player)) }
+        shot("15-playback")
+        rule.runOnUiThread { model.back(); model.open(Screen.SettingsDetail(SettingsSection.Sound)) }
 
         // The pages that came with 1.2.0: sound, sleep timer, cover crop and the update notice.
         rule.runOnUiThread { model.open(Screen.Equalizer) }
@@ -251,8 +261,10 @@ class ScreensTest {
         app.settings.update { it.copy(normalize = true, crossfade = 6) }
         rule.onNodeWithText("Ses seviyesini dengele").performScrollTo()
         shot("22-settings-sound")
+        rule.runOnUiThread { model.back(); model.open(Screen.SettingsDetail(SettingsSection.About)) }
         rule.onNodeWithText("Güncellemeleri denetle").performScrollTo()
         shot("22-settings-updates")
+        rule.runOnUiThread { model.back(); model.open(Screen.SettingsDetail(SettingsSection.Sound)) }
         rule.runOnUiThread { model.sleepSheet = true }
         shot("23-sleep-sheet")
         rule.onNodeWithText("30 dakika").performClick()
@@ -339,7 +351,7 @@ class ScreensTest {
         app.settings.update { it.copy(accountName = "") }
 
         // A list brought over from a file, then looked up song by song on YouTube Music.
-        rule.runOnUiThread { model.back(); model.openImport() }
+        rule.runOnUiThread { model.back(); model.back(); model.openImport() }
         shot("28-import")
         // The user's own Spotify playlists, as they are listed after signing in on Spotify's page.
         rule.runOnUiThread {

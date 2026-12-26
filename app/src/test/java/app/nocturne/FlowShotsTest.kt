@@ -128,7 +128,7 @@ class FlowShotsTest {
         rule.runOnUiThread {
             for (opacity in listOf(0, 100)) {
                 app.settings.update { it.copy(widgetOpacity = opacity) }
-                for (layout in listOf(R.layout.widget_player, R.layout.widget_cover, R.layout.widget_mini)) {
+                for (layout in listOf(R.layout.widget_player, R.layout.widget_cover, R.layout.widget_mini, R.layout.widget_dot, R.layout.widget_wide, R.layout.widget_square, R.layout.widget_portrait)) {
                     val view = PlayerWidget.views(app, layout)
                         .apply(rule.activity, android.widget.FrameLayout(rule.activity))
                     check(view.findViewById<android.widget.ImageView>(R.id.widget_panel).imageAlpha == opacity * 255 / 100)

@@ -19,6 +19,7 @@ import kotlinx.coroutines.withContext
 data class AccountState(
     val signedIn: Boolean = false,
     val history: List<Track> = emptyList(),
+    val recentLists: List<RecentList> = emptyList(),
     val older: List<Track>? = null,
     val reading: Boolean = false,
     val readFailed: Boolean = false,
@@ -232,7 +233,7 @@ class Account(
 
     private var reading: Job? = null
     private var extending: Job? = null
-    fun extendForRecap() {
+    fun extendHistory() {
         if (!signedIn || state.value.questioning || !settings.value.readHistory ||
             state.value.older != null || extending?.isActive == true) return
         extending = scope.launch {
@@ -252,7 +253,7 @@ class Account(
         extending = null
         reading?.cancel()
         reading = null
-        _state.update { it.copy(history = emptyList(), older = null, reading = false, readFailed = false, sendFailed = false) }
+        _state.update { it.copy(history = emptyList(), recentLists = emptyList(), older = null, reading = false, readFailed = false, sendFailed = false) }
     }
 
     fun readHistory(on: Boolean) {
@@ -277,8 +278,22 @@ class Account(
         _state.update { it.copy(reading = true, readFailed = false) }
         reading = scope.launch {
             try {
-                val recent = withContext(Dispatchers.IO) { api.musicHistory() }
-                if (isActive) _state.update { it.copy(history = recent, reading = false) }
+                val (recent, links) = withContext(Dispatchers.IO) { api.historySnapshot() }
+                if (isActive) {
+                    // Drop pages belonging to a previous snapshot, including after a remote clear.
+                    val changed = recent != state.value.history
+                    if (changed) {
+                        extending?.cancel()
+                        extending = null
+                    }
+                    val explicit = links.map { RecentList("browse", it.id, it.title, it.cover, it.params) }
+                    _state.update { it.copy(history = recent, recentLists = explicit,
+                        older = if (changed) null else it.older, reading = false) }
+                    val more = api.recentShelves().map { RecentList("browse", it.id, it.title, it.cover, it.params) }
+                    if (isActive && more.isNotEmpty()) _state.update {
+                        it.copy(recentLists = (explicit + more).distinctBy { r -> r.id }.take(12))
+                    }
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (_: Exception) {

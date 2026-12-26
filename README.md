@@ -4,7 +4,11 @@
 
 Download YouTube Music playlists for offline listening on Android. Play them on your phone or pick up where you left off with Android Auto.
 
-**[Download Void for Android](https://github.com/mephistoggz/void-mobile/raw/main/release/Void-1.5.1.apk)**
+## Void Music 1.5.2
+
+Resizable widgets, recent playlists, landscape clips in Canvas and a 12-second retry prompt for stalled previews. The link below points to the public release.
+
+**[Download Void for Android](https://github.com/mephistoggz/void-mobile/raw/main/release/Void-1.5.2.apk)**
 
 ## Void 1.5.1
 

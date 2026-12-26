@@ -3,7 +3,7 @@ package app.nocturne.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.VerticalPager
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -47,10 +47,33 @@ fun FlowScreen(env: RowEnv) {
         }
     }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        key(prefs.feedMode, account.history, account.reading && account.history.isEmpty()) {
-            if (account.reading && account.history.isEmpty())
-                CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
-            else PreviewFeed(env, account.history, prefs.feedMode) { startFull = true }
+        var session by remember { mutableIntStateOf(0) }
+        val s = LocalStrings.current
+        val waiting = account.reading && account.history.isEmpty() && model.library.data.history.isEmpty()
+        val guard = remember(session, prefs.feedMode) { PlaybackDeadline(android.os.SystemClock.elapsedRealtime()) }
+        var blocked by remember(guard) { mutableStateOf(false) }
+        // This timer must outlive the inner pager, account refreshes and rejected videos.
+        LaunchedEffect(guard) {
+            while (isActive) {
+                delay(350)
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || model.dialog != null ||
+                    model.showPlayer || model.showIdentify || model.showRecap) guard.progress(now)
+                else if (guard.expired(now)) { blocked = true; break }
+            }
+        }
+        if (blocked) {
+            Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(s.feedError, color = Color.White)
+                Spacer(Modifier.height(16.dp))
+                Button(onClick = { session++ }) { Text(s.retry) }
+                if (prefs.feedMode != FeedMode.Normal) TextButton(onClick = {
+                    model.settings.update { it.copy(feedMode = FeedMode.Normal) }
+                }) { Text(if (s.turkish) "Normal moda geç" else "Switch to audio", color = Color.White) }
+            }
+        } else key(prefs.feedMode, account.history, session) {
+            if (waiting) CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
+            else PreviewFeed(env, account.history, prefs.feedMode, guard, { session++ }) { startFull = true }
         }
         FlowHeader(prefs.feedMode, { mode -> model.settings.update { it.copy(feedMode = mode) } }, { model.showFeed = false }) {
             model.showFeed = false
@@ -69,7 +92,7 @@ internal suspend fun radio(model: AppModel, seed: Track): Pair<Track, List<Track
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-private fun PreviewFeed(env: RowEnv, remote: List<Track>, mode: FeedMode, onFull: () -> Unit) {
+private fun BoxScope.PreviewFeed(env: RowEnv, remote: List<Track>, mode: FeedMode, guard: PlaybackDeadline, restart: () -> Unit, onFull: () -> Unit) {
     val model = env.model
     val s = LocalStrings.current
     val library by model.library.state.collectAsStateWithLifecycle()
@@ -81,8 +104,29 @@ private fun PreviewFeed(env: RowEnv, remote: List<Track>, mode: FeedMode, onFull
     val films = remember { mutableMapOf<String, Film>() }
     val attempted = remember { mutableListOf<Track>() }
     var finished by remember { mutableStateOf(false) }
-    val pager = rememberPagerState { picks.size + 1 }
+    // Picks are session-local. Never restore a page index from a discarded feed.
+    val pager = remember { PagerState { picks.size + 1 } }
     val page = pager.settledPage
+    DisposableEffect(guard, mode) {
+        val ids = seeds.map { it.id }
+        val saved = model.upcoming
+        model.upcoming = null
+        if (saved != null && saved.reusable(mode, ids, remote, android.os.SystemClock.elapsedRealtime())) {
+            val data = model.library.data
+            for ((pick, film) in saved.entries) {
+                val id = pick.track.id
+                if (id in data.previewIds || id in data.interests || id in data.favorites || id in data.history) continue
+                if (film != null) films[id] = film
+                attempted.add(pick.track)
+                picks.add(pick)
+            }
+        }
+        onDispose {
+            val next = picks.drop(pager.settledPage + 1).take(8).map { it to films[it.track.id] }
+            if (next.isNotEmpty() && !model.showFeed)
+                model.upcoming = UpcomingFeed(mode, ids, remote, android.os.SystemClock.elapsedRealtime(), next)
+        }
+    }
     var foreground by remember { mutableStateOf(false) }
     // Fetch a small group of radios ahead of the last card. Never substitute unrelated charts.
     LaunchedEffect(retry) {
@@ -110,7 +154,7 @@ private fun PreviewFeed(env: RowEnv, remote: List<Track>, mode: FeedMode, onFull
             val ready = Channel<Pair<Track, List<Track>>?>(batch.size)
             batch.forEach { seed ->
                 launch(Dispatchers.IO) {
-                    ready.send(try { radio(model, seed) }
+                    ready.send(try { withTimeoutOrNull(9000) { radio(model, seed) } }
                         catch (e: CancellationException) { throw e }
                         catch (_: Exception) { null })
                 }
@@ -154,14 +198,6 @@ private fun PreviewFeed(env: RowEnv, remote: List<Track>, mode: FeedMode, onFull
     // Keep the next composition when it becomes current. A prefetched card must never
     // play, request focus, write history or affect ranking until the page settles.
     val visible = foreground && !menuOpen && !model.showIdentify && model.dialog == null && !model.showPlayer && !model.showRecap
-    // A sparse catalog or a broken connection must not leave the last page spinning forever.
-    var stalled by remember(page, retry, picks.size) { mutableStateOf(false) }
-    LaunchedEffect(visible, page, picks.size, finished, retry) {
-        if (visible && mode != FeedMode.Normal && !finished && page >= picks.size) {
-            delay(15000)
-            stalled = true
-        }
-    }
     // The next card already buffers via ExoPlayer. Warm only the starts of the remaining cards.
     if (visible && mode != FeedMode.Normal) {
         val bytes = remember { if (model.app.videoLimit() == 720) 512L * 1024 else 256L * 1024 }
@@ -173,7 +209,7 @@ private fun PreviewFeed(env: RowEnv, remote: List<Track>, mode: FeedMode, onFull
                     model.app.flowCache.warm(film.video.url, bytes)
                     // Resolve audio only for accepted songs, never for rejected candidates.
                     runInterruptible(Dispatchers.IO) {
-                        if (model.app.downloads.fileFor(track.id) == null)
+                        if (index <= page + 3 && model.app.downloads.fileFor(track.id) == null)
                             try { Streams.resolve(track.id, quality = model.app.audioQuality()) }
                             catch (_: Exception) { /* retry on playback */ }
                     }
@@ -234,11 +270,15 @@ private fun PreviewFeed(env: RowEnv, remote: List<Track>, mode: FeedMode, onFull
                     }
                 }
                 LaunchedEffect(slot) {
+                    var lastPosition = 0L
                     var counted = false
                     var rewarded = false
                     while (isActive) {
                         val pos = slot.player.currentPosition
                         if (pos > 0 && slot.player.isPlaying) {
+                            if (pos > lastPosition && slot.canStart && !slot.buffering)
+                                guard.progress(android.os.SystemClock.elapsedRealtime())
+                            lastPosition = pos
                             if (!counted) {
                                 counted = true
                                 consecutiveFailures = 0
@@ -262,13 +302,20 @@ private fun PreviewFeed(env: RowEnv, remote: List<Track>, mode: FeedMode, onFull
             }
         }
     }
+    val active = slots[page]
+    val suspended = seeds.isEmpty() || (finished && active == null) || menuOpen ||
+        (active?.paused == true && active.canStart) || (active?.broken == true && mode == FeedMode.Normal)
+    LaunchedEffect(guard, suspended) {
+        guard.suspended = suspended
+        guard.touchIfSuspended(android.os.SystemClock.elapsedRealtime())
+    }
+    DisposableEffect(guard) { onDispose { guard.suspended = false } }
     VerticalPager(state = pager, beyondViewportPageCount = 1, modifier = Modifier.fillMaxSize()) { index ->
         val pick = picks.getOrNull(index)
         if (pick == null) {
             Column(Modifier.fillMaxSize().padding(36.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                 val message = when {
                     seeds.isEmpty() -> s.noSeeds
-                    stalled && !finished -> s.feedError
                     !finished -> null
                     failure -> s.feedError
                     mode != FeedMode.Normal -> if (s.turkish) "Şu an başka uygun video bulunamadı." else "No more matching videos available."
@@ -279,7 +326,8 @@ private fun PreviewFeed(env: RowEnv, remote: List<Track>, mode: FeedMode, onFull
                     Text(message, color = Color.White, textAlign = TextAlign.Center)
                     Spacer(Modifier.height(18.dp))
                     Button(colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black), onClick = {
-                        if (failure || (mode != FeedMode.Normal && seeds.isNotEmpty())) {
+                        if (failure) restart()
+                        else if (mode != FeedMode.Normal && seeds.isNotEmpty()) {
                             if (cursor >= seeds.size) { cursor = 0; attempted.clear() }
                             failure = false
                             retry++
@@ -329,6 +377,7 @@ private fun PreviewFeed(env: RowEnv, remote: List<Track>, mode: FeedMode, onFull
             }
         }
     }
+
 }
 
 @Composable
@@ -355,13 +404,27 @@ private fun ClipSurface(slot: Preview, movie: androidx.media3.exoplayer.ExoPlaye
 @Composable
 internal fun ClipWindow(ratio: Float, content: @Composable (Modifier) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        if (ratio < 1f && ratio <= (maxWidth / maxHeight) * 1.35f) {
-            val width = maxOf(maxWidth, maxHeight * ratio)
-            content(Modifier.requiredSize(width, width / ratio))
-        } else {
-            // Never stretch a frame or crop a wide clip to a narrow central strip.
-            val width = minOf(maxWidth, maxHeight * ratio)
-            content(Modifier.offset(y = if (maxWidth > maxHeight) 0.dp else (-38).dp).requiredSize(width, width / ratio))
-        }
+        val width = maxOf(maxWidth, maxHeight * ratio)
+        content(Modifier.requiredSize(width, width / ratio))
+    }
+}
+
+
+// In memory only. Never restore a player, a pager offset, or the card that stalled.
+internal class UpcomingFeed(
+    val mode: FeedMode, val seeds: List<String>, val remote: List<Track>, val savedAt: Long,
+    val entries: List<Pair<Pick, Film?>>
+) {
+    fun reusable(current: FeedMode, ids: List<String>, history: List<Track>, now: Long) =
+        current == mode && seeds == ids && remote === history && now - savedAt in 0L..180_000L
+}
+
+internal class PlaybackDeadline(private var last: Long) {
+    var suspended = false
+    fun progress(now: Long) { last = now }
+    fun touchIfSuspended(now: Long) { if (suspended) progress(now) }
+    fun expired(now: Long): Boolean {
+        touchIfSuspended(now)
+        return now - last >= 12_000L
     }
 }

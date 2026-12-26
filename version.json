@@ -1,6 +1,6 @@
 {
-  "version": "1.5.1",
-  "apk": "https://github.com/mephistoggz/void-mobile/raw/main/release/Void-1.5.1.apk",
-  "notes": "Flow keeps the bottom bar visible, prioritizes vertical videos and preloads parts of up to 10 upcoming videos. Preloading uses mobile data.",
-  "notes_tr": "Akış’ta alt menü artık görünür kalıyor. Dikey videolara öncelik veriliyor. Beklemeyi azaltmak için sıradaki 10 videoya kadar ön yükleme yapılabiliyor. Ön yükleme mobil veri kullanır."
+  "version": "1.5.2",
+  "apk": "https://github.com/mephistoggz/void-mobile/raw/main/release/Void-1.5.2.apk",
+  "notes": "Void Music adds 11 home screen widgets, optional full-screen Canvas loops and vertical swipes to change songs. YouTube Music history and recent playlists appear on Home. Flow now offers a retry when playback stalls. Canvas and Flow can use mobile data.",
+  "notes_tr": "Void Music’e 11 ana ekran widget’ı, isteğe bağlı tam ekran Canvas ve dikey kaydırarak şarkı değiştirme eklendi. YouTube Music geçmişi ve son dinlenen listeler ana sayfada. Akış takıldığında yeniden deneyebilirsin. Canvas ve Akış mobil veri kullanabilir."
 }

@@ -326,7 +326,7 @@ fun RecapScreen(env: RowEnv) {
     val span = model.recapSpan
     val account by model.account.state.collectAsStateWithLifecycle()
     LaunchedEffect(span, account.history) {
-        if (span == Span.All && account.history.isNotEmpty()) model.account.extendForRecap()
+        if (span == Span.All && account.history.isNotEmpty()) model.account.extendHistory()
     }
     val combined = remember(stats, span, account.history, account.older) {
         if (span == Span.All && account.history.isNotEmpty())
@@ -550,7 +550,7 @@ private fun Intro(recap: Recap?, model: AppModel, l: Look) {
         Column(Modifier.fillMaxSize()) {
             Spacer(Modifier.weight(1.25f))
             Text(
-                "VOID", color = l.pop, fontSize = 14.sp, letterSpacing = 0.5.em, fontWeight = FontWeight.Bold,
+                "VOID MUSIC", color = l.pop, fontSize = 14.sp, letterSpacing = 0.22.em, fontWeight = FontWeight.Bold,
                 modifier = Modifier.rise(arrive(250)),
             )
             if (recap == null) {
@@ -992,7 +992,7 @@ private fun End(recap: Recap, env: RowEnv, l: Look) {
                         globe(Offset(size.width - 62.dp.toPx(), 70.dp.toPx()), 78.dp.toPx(), Violet, 2.4f, 0f)
                     }
                     Column(Modifier.padding(start = 20.dp, top = 18.dp)) {
-                        Text("VOID", color = Violet, fontSize = 12.sp, letterSpacing = 0.5.em, fontWeight = FontWeight.Bold)
+                        Text("VOID MUSIC", color = Violet, fontSize = 12.sp, letterSpacing = 0.22.em, fontWeight = FontWeight.Bold)
                         Shout(big, Night, if (big.length > 6) 34 else 60, Modifier.padding(top = 4.dp), lines = 1)
                         Shout(small, Violet, 24, lines = 1)
                     }

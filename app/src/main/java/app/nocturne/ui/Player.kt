@@ -1,6 +1,8 @@
 package app.nocturne.ui
 
 import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -62,6 +64,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -149,17 +152,60 @@ fun NowPlaying(env: RowEnv) {
     val state by model.player.state.collectAsStateWithLifecycle()
     val library by model.library.state.collectAsStateWithLifecycle()
     val sleep by model.app.sleep.state.collectAsStateWithLifecycle()
+    val canvasPrefs by model.settings.state.collectAsStateWithLifecycle()
     val track = state.current
+    var hidden by remember(track?.id) { mutableStateOf(false) }
     var panel by rememberSaveable { mutableStateOf(Panel.Art) }
+    LaunchedEffect(model.widgetShare) { if (model.widgetShare) panel = Panel.Lyrics }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { model.widgetShare = false } }
 
     Box(
         Modifier.fillMaxSize()
+            .pointerInput(track?.id, panel) {
+                if (panel == Panel.Art && track != null) {
+                    var drag = 0f
+                    detectVerticalDragGestures(
+                        onDragStart = { drag = 0f },
+                        onDragCancel = { drag = 0f },
+                        onDragEnd = {
+                            when (swipeDirection(drag,density)) {
+                                1 -> model.player.next()
+                                -1 -> model.player.previousTrack()
+                            }
+                        }
+                    ) { change, dy ->
+                        change.consume()
+                        drag += dy
+                    }
+                }
+            }
             // Swallow touches so the page underneath cannot be tapped through the player.
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
     ) {
-        Backdrop(state.playing)
+        var ready by remember(track?.id) { mutableStateOf(false) }
+        val enabled = canvasPrefs.canvas && track != null && !track.isLocal && model.showPlayer && !model.showFeed
+        val video = enabled && ready && panel == Panel.Art
+        Backdrop(state.playing && !video)
+        if (enabled && track != null) {
+            Box(Modifier.fillMaxSize().alpha(if (panel == Panel.Art) 1f else 0f)) {
+                SongCanvas(model,track,state.playing && panel == Panel.Art) { ready = it }
+            }
+        }
+        if (video && hidden) {
+            Box(Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication=null) { hidden = false })
+        } else {
+        if (video) {
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+                0f to Color.Black.copy(alpha=.47f),.20f to Color.Transparent,.43f to Color.Transparent,
+                .69f to Color.Black.copy(alpha=.61f),1f to Color.Black.copy(alpha=.98f))))
+        }
+        val scheme = MaterialTheme.colorScheme
+        MaterialTheme(colorScheme = if (!video) scheme else scheme.copy(
+            onSurface=Color.White,onSurfaceVariant=Color.White.copy(alpha=.84f),
+            primary=Color.White,onPrimary=Color.Black)) {
         // This page sits outside the scaffold, so it has to set its own text and icon colour.
-        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface,
+            LocalPalette provides if (video) basePalette(true).copy(muted=Color.White.copy(alpha=.82f)) else palette) {
         Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 20.dp)) {
             Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { model.showPlayer = false }) { Icon(Icons.Rounded.KeyboardArrowDown, s.close, Modifier.size(30.dp)) }
@@ -185,6 +231,9 @@ fun NowPlaying(env: RowEnv) {
             Crossfade(panel, Modifier.weight(1f).fillMaxWidth(), label = "panel") { shown ->
                 when (shown) {
                     Panel.Art -> BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        if (video) {
+                            Box(Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication=null) { hidden = true })
+                        } else {
                         val side = if (maxWidth < maxHeight) maxWidth else maxHeight
                         // The cover stands in front of its own light, the way the disc does in the icon.
                         Canvas(Modifier.size(side)) {
@@ -199,6 +248,7 @@ fun NowPlaying(env: RowEnv) {
                             )
                         }
                         LargeCover(track, env, Modifier.size(side).padding(18.dp).clip(MaterialTheme.shapes.large))
+                        }
                     }
                     Panel.Lyrics -> LyricsPane(track, state, env)
                     Panel.Queue -> QueuePane(state, env)
@@ -232,7 +282,7 @@ Modifier.fillMaxWidth(),
                     Icon(Icons.Rounded.SkipPrevious, s.previous, Modifier.size(36.dp))
                 }
                 Box(contentAlignment = Alignment.Center) {
-                    Canvas(Modifier.size(116.dp)) {
+                    if (!video) Canvas(Modifier.size(116.dp)) {
                         drawCircle(
                             Brush.radialGradient(
                                 0f to palette.glow.copy(alpha = 0.30f), 0.55f to palette.glow.copy(alpha = 0.10f), 1f to Color.Transparent,
@@ -240,7 +290,7 @@ Modifier.fillMaxWidth(),
                         )
                     }
                     Box(
-                        Modifier.size(72.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary)
+                        Modifier.size(if (video) 60.dp else 72.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary)
                             .clickable { model.player.toggle() },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -285,6 +335,8 @@ Modifier.fillMaxWidth(),
                     }
                 }
             }
+        }
+        }
         }
         }
     }

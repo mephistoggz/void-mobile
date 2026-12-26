@@ -19,19 +19,15 @@ class Library(private val file: File) {
     val data: LibraryData get() = _state.value
 
     init {
-        var restored = runCatching { json.decodeFromString(LibraryData.serializer(), file.readText()) }
+        val restored = runCatching { json.decodeFromString(LibraryData.serializer(), file.readText()) }
             .getOrElse {
                 // Keep an unreadable library aside instead of overwriting it with an empty one.
                 if (file.exists() && file.length() > 0) file.copyTo(File(file.path + ".broken"), overwrite = true)
                 LibraryData()
             }
-        var dirty = false
-        if (!restored.installedStarterMixes) {
-            restored = restored.withStarterMixes { UUID.randomUUID().toString() }
-            dirty = true
-        }
-        _state = MutableStateFlow(restored)
-        if (dirty) save(restored)
+        val current = restored.retireStarterMixes()
+        _state = MutableStateFlow(current)
+        if (current !== restored) save(current)
     }
 
     @Synchronized

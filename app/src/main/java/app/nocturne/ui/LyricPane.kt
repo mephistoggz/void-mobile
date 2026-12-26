@@ -40,6 +40,9 @@ internal fun SyncedLyrics(
     var enabled by remember(id) { mutableStateOf(false) }
     var pronunciation by remember(id) { mutableStateOf(false) }
     var share by remember(id) { mutableStateOf(false) }
+    LaunchedEffect(env.model.widgetShare) {
+        if (env.model.widgetShare) { share = true; env.model.widgetShare = false }
+    }
     var spoken by remember(id, lines, pronunciation) { mutableStateOf<Map<Int, String>?>(null) }
     val reading = if (s.turkish) "Okunuş" else "Turkish reading"
     val shareLabel = if (s.turkish) "Söz paylaş" else "Share lyrics"

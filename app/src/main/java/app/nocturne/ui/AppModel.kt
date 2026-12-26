@@ -71,6 +71,7 @@ sealed interface Screen {
     data object History : Screen { override val key = "history" }
     data object Downloads : Screen { override val key = "downloads" }
     data object LocalFiles : Screen { override val key = "files" }
+    data class SettingsDetail(val section: SettingsSection) : Screen { override val key = "settings-" + section.name }
     data object Settings : Screen { override val key = "settings" }
     data object SignIn : Screen { override val key = "signin" }
     data object Equalizer : Screen { override val key = "equalizer" }
@@ -134,6 +135,9 @@ class AppModel(val app: NocturneApp) : ViewModel() {
         private set
     private val stacks = mutableStateMapOf<Tab, List<Screen>>()
     val screen: Screen? get() = stacks[tab]?.lastOrNull()
+    internal var lastCanvas: CanvasMemory? = null
+    internal var upcoming: UpcomingFeed? = null
+    var widgetShare by mutableStateOf(false)
     var showPlayer by mutableStateOf(false)
     var menu by mutableStateOf<MenuTarget?>(null)
     var dialog by mutableStateOf<Dialog?>(null)

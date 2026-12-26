@@ -25,13 +25,13 @@ class Strings(val turkish: Boolean) {
     val saveSong get() = t("Add to playlist", "Listeye ekle")
     val swipeHint get() = t("Swipe up for the next song", "Sıradaki şarkı için yukarı kaydır")
     val fullSong get() = t("Play full song", "Tamamını çal")
-    val noSeeds get() = t("Play a song in Void or enable YouTube Music history to start.", "Başlamak için Void’de bir şarkı dinle veya YouTube Music geçmişini aç.")
+    val noSeeds get() = t("Play a song in Void Music or enable YouTube Music history to start.", "Başlamak için Void Music’te bir şarkı dinle veya YouTube Music geçmişini aç.")
     val noMore get() = t("No new songs left for these artists. Listen to more music to refresh your feed.", "Bu sanatçılar için yeni öneri kalmadı. Farklı şarkılar dinledikçe akışın yenilenir.")
     val feedError get() = t("Couldn’t load recommendations.", "Öneriler alınamadı.")
     fun reason(artist: String) = t("Because you listened to $artist", "$artist dinlediğin için")
     val identify get() = t("Identify", "Şarkıyı bul")
     val nearby get() = t("Around you", "Ortamı dinle")
-    val micNote get() = t("Void listens for 8 seconds and sends an acoustic fingerprint to Shazam. Audio stays in memory and is discarded.", "Void 8 saniye dinler ve sesin parmak izini Shazam’a gönderir. Ses kaydı cihazdan çıkmaz ve bellekten silinir.")
+    val micNote get() = t("Void Music listens for 8 seconds and sends an acoustic fingerprint to Shazam. Audio stays in memory and is discarded.", "Void Music 8 saniye dinler ve sesin parmak izini Shazam’a gönderir. Ses kaydı cihazdan çıkmaz ve bellekten silinir.")
     val micOff get() = t("Microphone access is needed. Check the app permissions.", "Mikrofon izni gerekli. Uygulama izinlerini kontrol et.")
     val micError get() = t("Can’t use the microphone right now.", "Mikrofon şu an kullanılamıyor.")
     val listen get() = t("Listen now", "Dinlemeye başla")
@@ -207,12 +207,12 @@ class Strings(val turkish: Boolean) {
     val account get() = t("YouTube Music account", "YouTube Music hesabı")
     val signIn get() = t("Sign in to YouTube Music", "YouTube Music'te oturum aç")
     val signInNote get() = t(
-        "Sync playlists and likes. By default, Void also reads recent plays and sends songs played for at least 30 seconds. Change this in Settings.",
-        "Listelerini ve beğenilerini eşitle. Void varsayılan olarak son dinlemelerini alır ve en az 30 saniye dinlediğin şarkıları gönderir. Ayarlar’dan kapatabilirsin."
+        "Sync playlists and likes. By default, Void Music also reads recent plays and sends songs played for at least 30 seconds. Change this in Settings.",
+        "Listelerini ve beğenilerini eşitle. Void Music varsayılan olarak son dinlemelerini alır ve en az 30 saniye dinlediğin şarkıları gönderir. Ayarlar’dan kapatabilirsin."
     )
     val signedInNote get() = t(
-        "Playlists and enabled history refresh every 30 minutes while Void is open.",
-        "Void açıkken listeler ve etkinleştirdiğin geçmiş 30 dakikada bir yenilenir."
+        "Playlists and enabled history refresh every 30 minutes while Void Music is open.",
+        "Void Music açıkken listeler ve etkinleştirdiğin geçmiş 30 dakikada bir yenilenir."
     )
     val syncNow get() = t("Sync now", "Şimdi eşitle")
     val syncing get() = t("Syncing playlists…", "Çalma listeleri eşitleniyor…")
@@ -224,8 +224,8 @@ class Strings(val turkish: Boolean) {
     val clearHistory get() = t("Clear listening history", "Dinleme geçmişini temizle")
     val about get() = t("About", "Hakkında")
     val aboutText get() = t(
-        "Void for Android. A port of the Void Mac app by Burak Sarıkaya (MIT). Audio is read with NewPipe Extractor, so this app is free software under the GPL-3.0 licence. It is not affiliated with YouTube or Google.",
-        "Android için Void. Burak Sarıkaya'nın Void Mac uygulamasından (MIT) uyarlandı. Ses NewPipe Extractor ile okunur; bu yüzden uygulama GPL-3.0 lisanslı özgür yazılımdır. YouTube veya Google ile bağlantısı yoktur."
+        "Void Music for Android. A port of the Void Mac app by Burak Sarıkaya (MIT). Audio is read with NewPipe Extractor, so this app is free software under the GPL-3.0 licence. It is not affiliated with YouTube or Google.",
+        "Android için Void Music. Burak Sarıkaya'nın Void Mac uygulamasından (MIT) uyarlandı. Ses NewPipe Extractor ile okunur; bu yüzden uygulama GPL-3.0 lisanslı özgür yazılımdır. YouTube veya Google ile bağlantısı yoktur."
     )
     val version get() = t("Version", "Sürüm")
 
@@ -234,17 +234,17 @@ class Strings(val turkish: Boolean) {
         "Colours follow the cover of the song that is playing.", "Renkler çalan şarkının kapağına göre değişir."
     )
     val themeNormal get() = t("Normal", "Normal")
-    val themeNormalNote get() = t("Black and white, like the Void icon.", "Void simgesi gibi siyah ve beyaz.")
+    val themeNormalNote get() = t("Black and white, like the Void Music icon.", "Void Music simgesi gibi siyah ve beyaz.")
 
     // First run
-    val welcome get() = t("Welcome to Void", "Void'a hoş geldin")
+    val welcome get() = t("Welcome to Void Music", "Void Music’e hoş geldin")
     val chooseTheme get() = t("Which theme would you like?", "Hangi temayı kullanmak istersin?")
     val changeLater get() = t("You can change this later in Settings.", "Bunu sonra Ayarlar'dan değiştirebilirsin.")
     val next2 get() = t("Continue", "Devam")
     val syncTitle get() = t("Sync with your Google account", "Google hesabınla eşitle")
     val syncNote get() = t(
-        "Playlist changes and likes sync with YouTube Music. By default, Void also reads recent plays and sends songs played for at least 30 seconds. You can turn this off in Settings.",
-        "Liste değişikliklerin ve beğenilerin YouTube Music ile eşitlenir. Void son dinlemelerini alır ve en az 30 saniye dinlediğin şarkıları gönderir. Geçmiş eşitlemesini Ayarlar’dan kapatabilirsin."
+        "Playlist changes and likes sync with YouTube Music. By default, Void Music also reads recent plays and sends songs played for at least 30 seconds. You can turn this off in Settings.",
+        "Liste değişikliklerin ve beğenilerin YouTube Music ile eşitlenir. Void Music son dinlemelerini alır ve en az 30 saniye dinlediğin şarkıları gönderir. Geçmiş eşitlemesini Ayarlar’dan kapatabilirsin."
     )
     val signInGoogle get() = t("Sign in with Google", "Google ile oturum aç")
     val notNow get() = t("Not now", "Şimdi değil")
@@ -334,13 +334,13 @@ class Strings(val turkish: Boolean) {
     val updates get() = t("Updates", "Güncellemeler")
     val autoUpdate get() = t("Tell me about new versions", "Yeni sürümleri haber ver")
     val autoUpdateNote get() = t(
-        "Void is not in a store, so it looks for a newer version itself when it starts.",
-        "Void bir mağazada olmadığı için açılırken yeni sürüm var mı diye kendisi bakar."
+        "Void Music is not in a store, so it looks for a newer version itself when it starts.",
+        "Void Music bir mağazada olmadığı için açılırken yeni sürüm var mı diye kendisi bakar."
     )
     val checkNow get() = t("Check for updates", "Güncellemeleri denetle")
     val upToDate get() = t("You have the newest version.", "En yeni sürümü kullanıyorsun.")
     val updateFailed get() = t("Could not check for updates.", "Güncelleme denetlenemedi.")
-    fun updateReady(version: String) = if (turkish) "Void $version hazır" else "Void $version is ready"
+    fun updateReady(version: String) = if (turkish) "Void Music $version hazır" else "Void Music $version is ready"
     val updateNote get() = t(
         "The download opens in your browser. Open the file when it has finished to install it over this version; your library stays.",
         "İndirme tarayıcıda açılır. Bitince dosyayı açıp bu sürümün üzerine kur; arşivin yerinde kalır."
@@ -381,8 +381,8 @@ class Strings(val turkish: Boolean) {
     val spotifySignIn get() = t("Sign in with Spotify", "Spotify ile giriş yap")
     val spotifyMine get() = t("My Spotify playlists", "Spotify listelerim")
     val spotifySignInNote get() = t(
-        "Sign in on Spotify's own page and pick from your playlists, private and long ones included. Void never sees your password.",
-        "Spotify'ın kendi sayfasında giriş yap, gizli ve uzun olanlar dahil kendi listelerinden seç. Void şifreni görmez."
+        "Sign in on Spotify's own page and pick from your playlists, private and long ones included. Void Music never sees your password.",
+        "Spotify'ın kendi sayfasında giriş yap, gizli ve uzun olanlar dahil kendi listelerinden seç. Void Music şifreni görmez."
     )
     val spotifyOther get() = t("Without signing in", "Giriş yapmadan")
     val spotifyLists get() = t("Your Spotify playlists", "Spotify listelerin")
@@ -451,7 +451,7 @@ class Strings(val turkish: Boolean) {
     fun recapTitle(span: app.nocturne.data.Span, year: Int, month: Int) = when (span) {
         app.nocturne.data.Span.Month -> if (turkish) "${monthName(month)} özetin" else "Your ${monthName(month)}"
         app.nocturne.data.Span.Year -> if (turkish) "$year özetin" else "Your $year"
-        app.nocturne.data.Span.All -> if (turkish) "Tüm zamanların" else "All your time in Void"
+        app.nocturne.data.Span.All -> if (turkish) "Tüm zamanların" else "All your time in Void Music"
     }
     val recapIntro get() = t("Here is what you listened to.", "Neler dinlediğine bir bakalım.")
     /** Capitals the way the language writes them: i becomes İ in Turkish. */
@@ -465,7 +465,7 @@ class Strings(val turkish: Boolean) {
     fun firstSong(span: app.nocturne.data.Span) = when (span) {
         app.nocturne.data.Span.Month -> t("You started the month with", "Aya bununla başladın")
         app.nocturne.data.Span.Year -> t("You opened the year with", "Yılı bununla açtın")
-        app.nocturne.data.Span.All -> t("Your first song in Void", "Void'daki ilk şarkın")
+        app.nocturne.data.Span.All -> t("Your first song in Void Music", "Void Music’teki ilk şarkın")
     }
     fun dayOf(day: Int, month: Int) = if (turkish) "$day ${monthName(month)}" else "${monthName(month)} $day"
     val journey get() = t("The road of your number one", "Bir numaranın yolculuğu")
@@ -512,8 +512,8 @@ class Strings(val turkish: Boolean) {
     val shareRecap get() = t("Share", "Paylaş")
     val shareFailed get() = t("The picture could not be shared.", "Resim paylaşılamadı.")
     val recapEmpty get() = t(
-        "Your summary fills up as you listen. Void counts what you play from this version on, and only on this phone.",
-        "Özetin dinledikçe dolar. Void, bu sürümden itibaren çaldıklarını sayıyor; sayım yalnızca bu telefonda kalır."
+        "Your summary fills up as you listen. Void Music counts what you play from this version on, and only on this phone.",
+        "Özetin dinledikçe dolar. Void Music, bu sürümden itibaren çaldıklarını sayıyor; sayım yalnızca bu telefonda kalır."
     )
     val recapEmptySpan get() = t("Nothing was played in this period yet.", "Bu dönemde henüz bir şey çalınmadı.")
     fun topOf(title: String) = if (turkish) "$title: en çok dinlenenler" else "$title: top songs"

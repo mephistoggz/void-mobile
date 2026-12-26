@@ -14,7 +14,7 @@ data class Prefs(
     val wifiQuality: AudioQuality = AudioQuality.High,
     val mobileQuality: AudioQuality = AudioQuality.Normal,
     val widgetOpacity: Int = 86,
-    val theme: ThemeMode = ThemeMode.Normal,
+    val theme: ThemeMode = ThemeMode.Adaptive,
     val appearance: Appearance = Appearance.Dark,
     /** "system", "tr" or "en". */
     val language: String = "system",
@@ -22,6 +22,7 @@ data class Prefs(
     val autoplay: Boolean = true,
     /** "For you" on Home, built from the listening history. */
     val suggestions: Boolean = true,
+    val canvas: Boolean = false,
     val shuffle: Boolean = false,
     val repeat: Int = 0,
     val lyricTarget: String = "",
@@ -37,7 +38,7 @@ data class Prefs(
     /** The chosen library's name, to show in Settings. */
     val accountName: String = "",
     val askedNotifications: Boolean = false,
-    /** False until the first-run questions (theme, then account) have been answered or skipped. */
+    /** False until the first-run questions (theme, shortcut, then account) have been answered or skipped. */
     val onboarded: Boolean = false,
     val equalizer: Boolean = false,
     /** Key of the chosen curve in Equalizer.PRESETS, or "custom" once a slider was moved. */
@@ -66,10 +67,13 @@ class Settings(context: Context) {
         wifiQuality = AudioQuality.entries.find { it.name == store.getString("wifiQuality", null) } ?: AudioQuality.High,
         mobileQuality = AudioQuality.entries.find { it.name == store.getString("mobileQuality", null) } ?: AudioQuality.Normal,
         widgetOpacity = store.getInt("widgetOpacity", 86).coerceIn(0, 100),
-        theme = runCatching { ThemeMode.valueOf(store.getString("themeMode", null) ?: "") }.getOrDefault(ThemeMode.Normal),
+        theme = runCatching { ThemeMode.valueOf(store.getString("themeMode", null) ?: "") }.getOrDefault(
+            if (store.getBoolean("onboarded", false)) ThemeMode.Normal else ThemeMode.Adaptive
+        ),
         appearance = runCatching { Appearance.valueOf(store.getString("appearance", null) ?: "") }.getOrDefault(Appearance.Dark),
         language = store.getString("language", "system") ?: "system",
         autoplay = store.getBoolean("autoplay", true),
+        canvas = store.getBoolean("canvas", false),
         suggestions = store.getBoolean("suggestions", true),
         shuffle = store.getBoolean("shuffle", false),
         repeat = store.getInt("repeat", 0),
@@ -108,6 +112,7 @@ class Settings(context: Context) {
             .putString("appearance", next.appearance.name)
             .putString("language", next.language)
             .putBoolean("autoplay", next.autoplay)
+            .putBoolean("canvas", next.canvas)
             .putBoolean("suggestions", next.suggestions)
             .putBoolean("shuffle", next.shuffle)
             .putInt("repeat", next.repeat)

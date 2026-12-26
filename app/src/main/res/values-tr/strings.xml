@@ -4,7 +4,21 @@
     <string name="widget_play">Oynat veya duraklat</string>
     <string name="widget_next">Sonraki</string>
     <string name="widget_idle">Şu an çalan bir şey yok</string>
-    <string name="tile_title">Şarkıyı bul</string>
-    <string name="widget_mini">Void · Mini</string>
-    <string name="widget_cover">Void · Kapak</string>
+    <string name="tile_title">Void Echo</string>
+    <string name="widget_mini">Void Music · Mini</string>
+    <string name="widget_cover">Void Music · Kapak</string>
+    <string name="widget_dot">Void Music · Tekli</string>
+    <string name="widget_square">Void Music · Kare</string>
+    <string name="widget_portrait">Void Music · Dikey</string>
+    <string name="widget_favorite">Favori</string>
+    <string name="widget_switch">Görünümü değiştir</string>
+    <string name="widget_start">Oynat</string>
+    <string name="widget_wide">Void Music · Yatay</string>
+
+    <string name="widget_queue">Sıra</string>
+    <string name="widget_close">Kapat</string>
+    <string name="widget_aura">Aura · Kare</string>
+    <string name="widget_tower">Aura · Dikey</string>
+    <string name="widget_panorama">Aura · Yatay</string>
+    <string name="widget_vinyl">Aura · Plak</string>
 </resources>

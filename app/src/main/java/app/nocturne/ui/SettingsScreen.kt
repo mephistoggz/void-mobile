@@ -27,7 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.foundation.layout.widthIn
@@ -75,162 +75,203 @@ import app.nocturne.playback.MixMonitor
 import app.nocturne.data.Appearance
 import kotlin.math.roundToInt
 
+enum class SettingsSection { Account, Appearance, Personalize, Player, Sound, Storage, About }
+
 @Composable
-fun SettingsScreen(env: RowEnv) {
+fun SettingsScreen(env: RowEnv, section: SettingsSection? = null) {
     val model = env.model
     val s = LocalStrings.current
     val context = LocalContext.current
     val prefs by model.settings.state.collectAsStateWithLifecycle()
     val library by model.library.state.collectAsStateWithLifecycle()
     val account by model.account.state.collectAsStateWithLifecycle()
+    val tr = s.turkish
+    val groups = listOf(
+        Triple(s.account, if (account.signedIn) prefs.accountName.ifBlank { "YouTube Music" } else s.signIn, Icons.Rounded.AccountCircle),
+        Triple(s.appearance, s.theme + "  ·  " + s.language, Icons.Rounded.Palette),
+        Triple(if (tr) "Kişiselleştirme" else "Personalization", if (tr) "Simge, widget ve Void Echo" else "App icon, widgets and Void Echo", Icons.Rounded.Widgets),
+        Triple(s.playback, if (tr) "Canvas, öneriler ve uyku zamanlayıcısı" else "Canvas, suggestions and sleep timer", Icons.Rounded.PlayCircle),
+        Triple(s.sound, if (tr) "Kalite, ekolayzır ve geçişler" else "Quality, equalizer and transitions", Icons.Rounded.GraphicEq),
+        Triple(s.storage, if (tr) "İndirilenler ve yerel geçmiş" else "Downloads and local history", Icons.Rounded.Storage),
+        Triple(if (tr) "Uygulama bilgisi" else "App info", s.updates + "  ·  " + s.about, Icons.Rounded.Info)
+    )
     Column(Modifier.fillMaxSize()) {
-        ScreenHeader(s.settings, onBack = { model.back() })
+        ScreenHeader(section?.let { groups[it.ordinal].first } ?: s.settings, onBack = { model.back() })
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
-            Label(s.theme)
-            ThemeChoice(prefs.theme, Modifier.padding(horizontal = 16.dp)) { choice -> model.settings.update { it.copy(theme = choice) } }
-
-            Label(s.appearance)
-            Personalize(model, prefs)
-            Choice(
-                listOf(Appearance.System to s.system, Appearance.Light to s.light, Appearance.Dark to s.dark), prefs.appearance,
-            ) { choice -> model.settings.update { it.copy(appearance = choice) } }
-
-            Label(s.language)
-            Choice(listOf("system" to s.system, "tr" to "Türkçe", "en" to "English"), prefs.language) { choice ->
-                model.settings.update { it.copy(language = choice) }
-            }
-
-            Label(s.playback)
-            SwitchRow(s.autoplay, s.autoplayNote, prefs.autoplay) { on -> model.settings.update { it.copy(autoplay = on) } }
-            SwitchRow(s.suggestions, s.suggestionsNote, prefs.suggestions) { on -> model.settings.update { it.copy(suggestions = on) } }
-
-            Label(s.sound)
-            SoundQuality(model, prefs)
-            GoRow(s.equalizer, equalizerSummary(prefs, s)) { model.open(Screen.Equalizer) }
-            SwitchRow(s.normalize, s.normalizeNote, prefs.normalize) { on -> model.settings.update { it.copy(normalize = on) } }
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(s.crossfade, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                    Text(
-                        if (prefs.crossfade == 0) s.off else s.seconds(prefs.crossfade),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-                Text(s.crossfadeNote, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                FineSlider(
-                    value = prefs.crossfade.toFloat(),
-                    onValueChange = { moved -> model.settings.update { it.copy(crossfade = moved.roundToInt()) } },
-                    valueRange = 0f..Blend.MAX_SECONDS.toFloat(),
-                    modifier = Modifier.semantics { contentDescription = s.crossfade },
-                )
-            }
-            // Without a transition length there is nothing to mix, so switching this on sets one.
-            SwitchRow(s.smartMix, s.smartMixNote, prefs.smartMix && prefs.crossfade > 0) { on ->
-                model.settings.update { it.copy(smartMix = on, crossfade = if (on && it.crossfade == 0) 8 else it.crossfade) }
-            }
-            if (prefs.smartMix && prefs.crossfade > 0) {
-                val mixes by MixMonitor.log.collectAsStateWithLifecycle()
-                var showMixes by remember { mutableStateOf(false) }
-                GoRow(s.recentMixes, s.mixCount(mixes.size)) { showMixes = true }
-                if (showMixes) RecentMixes(mixes, env) { showMixes = false }
-            }
-            GoRow(s.sleepTimer, sleepSummary(model)) { model.sleepSheet = true }
-
-            Label(s.account)
-            if (account.signedIn) {
-                SwitchRow(s.readHistory, s.readNote, prefs.readHistory, model.account::readHistory)
-                if (prefs.readHistory) {
-                    SwitchRow(s.sendHistory, s.sendNote, prefs.sendHistory, model.account::sharePlays)
-                    Column(Modifier.padding(horizontal = 16.dp)) {
-                        when {
-                            account.reading -> Text(s.readingHistory)
-                            account.readFailed -> Text(s.historyProblem, color = MaterialTheme.colorScheme.error)
-                            else -> TextButton(onClick = { model.open(Screen.History) }) {
-                                Text(s.readHistory + " · " + s.trackCount(account.history.size))
+            when (section) {
+                null -> Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SettingsSection.entries.forEach { item ->
+                        val (title, description, icon) = groups[item.ordinal]
+                        val colors = MaterialTheme.colorScheme
+                        Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large)
+                            .background(colors.surfaceVariant.copy(alpha = 0.38f))
+                            .clickable { model.open(Screen.SettingsDetail(item)) }
+                            .padding(horizontal = 14.dp, vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(40.dp).clip(CircleShape).background(colors.primary.copy(alpha = 0.1f)),
+                                contentAlignment = Alignment.Center) { Icon(icon, null, tint = colors.primary) }
+                            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                                Text(title, style = MaterialTheme.typography.titleMedium)
+                                Text(description, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = colors.onSurfaceVariant)
                         }
-                        if (account.sendFailed) Text(s.sendProblem, color = MaterialTheme.colorScheme.error)
                     }
                 }
-            }
-            Column(Modifier.padding(horizontal = 16.dp)) {
-                if (account.signedIn) {
-                    Text(s.signedInNote, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (prefs.accountName.isNotEmpty()) {
-                        Text(s.syncedWith(prefs.accountName), fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 8.dp))
+                SettingsSection.Personalize -> Personalize(model, prefs)
+                SettingsSection.Appearance -> {
+                    Label(s.theme)
+                    ThemeChoice(prefs.theme, Modifier.padding(horizontal = 16.dp)) { choice -> model.settings.update { it.copy(theme = choice) } }
+
+                    Label(s.appearance)
+                    Choice(
+                        listOf(Appearance.System to s.system, Appearance.Light to s.light, Appearance.Dark to s.dark), prefs.appearance,
+                    ) { choice -> model.settings.update { it.copy(appearance = choice) } }
+
+                    Label(s.language)
+                    Choice(listOf("system" to s.system, "tr" to "Türkçe", "en" to "English"), prefs.language) { choice ->
+                        model.settings.update { it.copy(language = choice) }
                     }
-                    library.accountSync?.let {
-                        Text(
-                            s.lastSynced + ": " + DateUtils.getRelativeTimeSpanString(it).toString(),
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 4.dp),
+                }
+                SettingsSection.Player -> {
+                    SwitchRow(s.autoplay, s.autoplayNote, prefs.autoplay) { on -> model.settings.update { it.copy(autoplay = on) } }
+                    SwitchRow("Canvas", if (s.turkish) "Oynatıcıda kısa, sessiz klipler göster. Mobil veri kullanabilir."
+                        else "Show short, silent clips in the player. May use mobile data.", prefs.canvas) { enabled ->
+                        model.settings.update { it.copy(canvas = enabled) }
+                    }
+                    SwitchRow(s.suggestions, s.suggestionsNote, prefs.suggestions) { on -> model.settings.update { it.copy(suggestions = on) } }
+
+                    GoRow(s.sleepTimer, sleepSummary(model)) { model.sleepSheet = true }
+                }
+                SettingsSection.Sound -> {
+                    SoundQuality(model, prefs)
+                    GoRow(s.equalizer, equalizerSummary(prefs, s)) { model.open(Screen.Equalizer) }
+                    SwitchRow(s.normalize, s.normalizeNote, prefs.normalize) { on -> model.settings.update { it.copy(normalize = on) } }
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(s.crossfade, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                            Text(
+                                if (prefs.crossfade == 0) s.off else s.seconds(prefs.crossfade),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                        Text(s.crossfadeNote, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        FineSlider(
+                            value = prefs.crossfade.toFloat(),
+                            onValueChange = { moved -> model.settings.update { it.copy(crossfade = moved.roundToInt()) } },
+                            valueRange = 0f..Blend.MAX_SECONDS.toFloat(),
+                            modifier = Modifier.semantics { contentDescription = s.crossfade },
                         )
                     }
-                    Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        FilledTonalButton(enabled = !account.busy, onClick = { model.account.sync() }) { Text(s.syncNow) }
-                        OutlinedButton(onClick = { model.account.signOut() }) { Text(s.signOut) }
-                        if (account.busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    // Without a transition length there is nothing to mix, so switching this on sets one.
+                    SwitchRow(s.smartMix, s.smartMixNote, prefs.smartMix && prefs.crossfade > 0) { on ->
+                        model.settings.update { it.copy(smartMix = on, crossfade = if (on && it.crossfade == 0) 8 else it.crossfade) }
                     }
-                    // One address can hold several YouTube Music libraries; this picks another of them.
-                    TextButton(enabled = !account.asking, onClick = { model.account.askIdentities() }) { Text(s.switchAccount) }
-                } else {
-                    Text(s.signInNote, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    FilledTonalButton(onClick = { model.open(Screen.SignIn) }, modifier = Modifier.padding(top = 10.dp)) { Text(s.signIn) }
+                    if (prefs.smartMix && prefs.crossfade > 0) {
+                        val mixes by MixMonitor.log.collectAsStateWithLifecycle()
+                        var showMixes by remember { mutableStateOf(false) }
+                        GoRow(s.recentMixes, s.mixCount(mixes.size)) { showMixes = true }
+                        if (showMixes) RecentMixes(mixes, env) { showMixes = false }
+                    }
                 }
-                account.problem?.let {
+                SettingsSection.Account -> {
+                    if (account.signedIn) {
+                        SwitchRow(s.readHistory, s.readNote, prefs.readHistory, model.account::readHistory)
+                        if (prefs.readHistory) {
+                            SwitchRow(s.sendHistory, s.sendNote, prefs.sendHistory, model.account::sharePlays)
+                            Column(Modifier.padding(horizontal = 16.dp)) {
+                                when {
+                                    account.reading -> Text(s.readingHistory)
+                                    account.readFailed -> Text(s.historyProblem, color = MaterialTheme.colorScheme.error)
+                                    else -> TextButton(onClick = { model.open(Screen.History) }) {
+                                        Text(s.readHistory + " · " + s.trackCount(account.history.size))
+                                    }
+                                }
+                                if (account.sendFailed) Text(s.sendProblem, color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
+                    Column(Modifier.padding(horizontal = 16.dp)) {
+                        if (account.signedIn) {
+                            Text(s.signedInNote, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (prefs.accountName.isNotEmpty()) {
+                                Text(s.syncedWith(prefs.accountName), fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 8.dp))
+                            }
+                            library.accountSync?.let {
+                                Text(
+                                    s.lastSynced + ": " + DateUtils.getRelativeTimeSpanString(it).toString(),
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 4.dp),
+                                )
+                            }
+                            Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                FilledTonalButton(enabled = !account.busy, onClick = { model.account.sync() }) { Text(s.syncNow) }
+                                OutlinedButton(onClick = { model.account.signOut() }) { Text(s.signOut) }
+                                if (account.busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                            }
+                            // One address can hold several YouTube Music libraries; this picks another of them.
+                            TextButton(enabled = !account.asking, onClick = { model.account.askIdentities() }) { Text(s.switchAccount) }
+                        } else {
+                            Text(s.signInNote, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            FilledTonalButton(onClick = { model.open(Screen.SignIn) }, modifier = Modifier.padding(top = 10.dp)) { Text(s.signIn) }
+                        }
+                        account.problem?.let {
+                            Text(
+                                s.issue(it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                        }
+                    }
+                }
+                SettingsSection.Storage -> {
+                    Column(Modifier.padding(horizontal = 16.dp)) {
+                        val bytes = remember(library.downloads) { library.downloads.values.sumOf { it.bytes } }
+                        Text(
+                            s.downloadsSize(library.downloads.size, Formatter.formatShortFileSize(context, bytes)),
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedButton(enabled = library.downloads.isNotEmpty(), onClick = { model.dialog = Dialog.DeleteDownloads }) {
+                                Text(s.deleteAllDownloads)
+                            }
+                            OutlinedButton(enabled = library.history.isNotEmpty(), onClick = { model.dialog = Dialog.ClearHistory }) {
+                                Text(s.clearHistory)
+                            }
+                        }
+                    }
+                }
+                SettingsSection.About -> {
+                    Label(s.updates)
+                    SwitchRow(s.autoUpdate, s.autoUpdateNote, prefs.autoUpdate) { on -> model.settings.update { it.copy(autoUpdate = on) } }
+                    Row(
+                        Modifier.padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        OutlinedButton(enabled = model.updateState != UpdateState.Checking, onClick = { model.checkUpdate(asked = true) }) {
+                            Text(s.checkNow)
+                        }
+                        when (model.updateState) {
+                            UpdateState.Checking -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                            UpdateState.UpToDate -> Text(s.upToDate, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            UpdateState.Failed -> Text(s.updateFailed, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                            UpdateState.Idle -> {}
+                        }
+                    }
+
+                    Label(s.about)
                     Text(
-                        s.issue(it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(top = 8.dp),
+                        s.aboutText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                    val version = remember {
+                        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: ""
+                    }
+                    Text(
+                        s.version + " " + version, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     )
                 }
             }
-
-            Label(s.storage)
-            Column(Modifier.padding(horizontal = 16.dp)) {
-                val bytes = remember(library.downloads) { library.downloads.values.sumOf { it.bytes } }
-                Text(
-                    s.downloadsSize(library.downloads.size, Formatter.formatShortFileSize(context, bytes)),
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(enabled = library.downloads.isNotEmpty(), onClick = { model.dialog = Dialog.DeleteDownloads }) {
-                        Text(s.deleteAllDownloads)
-                    }
-                    OutlinedButton(enabled = library.history.isNotEmpty(), onClick = { model.dialog = Dialog.ClearHistory }) {
-                        Text(s.clearHistory)
-                    }
-                }
-            }
-
-            Label(s.updates)
-            SwitchRow(s.autoUpdate, s.autoUpdateNote, prefs.autoUpdate) { on -> model.settings.update { it.copy(autoUpdate = on) } }
-            Row(
-                Modifier.padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OutlinedButton(enabled = model.updateState != UpdateState.Checking, onClick = { model.checkUpdate(asked = true) }) {
-                    Text(s.checkNow)
-                }
-                when (model.updateState) {
-                    UpdateState.Checking -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                    UpdateState.UpToDate -> Text(s.upToDate, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    UpdateState.Failed -> Text(s.updateFailed, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-                    UpdateState.Idle -> {}
-                }
-            }
-
-            Label(s.about)
-            Text(
-                s.aboutText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
-            val version = remember {
-                runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: ""
-            }
-            Text(
-                s.version + " " + version, style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            )
         }
     }
 }

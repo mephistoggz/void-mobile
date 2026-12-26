@@ -197,7 +197,7 @@ class DeviceTest {
     @Test
     fun widgetShowsTheSongAndItsButtons() {
         val idle = PlayerWidget.views(app).apply(app, FrameLayout(app))
-        assertEquals("Void", idle.findViewById<TextView>(R.id.widget_title).text.toString())
+        assertEquals("Void Music", idle.findViewById<TextView>(R.id.widget_title).text.toString())
         PlayerWidget.show(app, PlayerWidget.Now("id", "Nightcall", "Kavinsky", playing = true))
         val shown = PlayerWidget.views(app).apply(app, FrameLayout(app))
         assertEquals("Nightcall", shown.findViewById<TextView>(R.id.widget_title).text.toString())

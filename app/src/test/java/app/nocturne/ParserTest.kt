@@ -3,7 +3,7 @@ package app.nocturne
 import app.nocturne.data.LibraryData
 import app.nocturne.data.Track
 import app.nocturne.data.stamp
-import app.nocturne.data.withStarterMixes
+import app.nocturne.data.retireStarterMixes
 import app.nocturne.net.Innertube
 import app.nocturne.net.Item
 import app.nocturne.net.Lyrics
@@ -114,12 +114,10 @@ class ParserTest {
     }
 
     @Test
-    fun libraryInstallsStarterMixesOnce() {
-        var n = 0
-        val data = LibraryData().withStarterMixes { "id" + n++ }
-        assertEquals(5, data.lists.size)
-        assertEquals(10, data.tracks.size)
-        assertTrue(data.installedStarterMixes)
+    fun freshLibraryHasNoStarterMixes() {
+        val data = LibraryData().retireStarterMixes()
+        assertTrue(data.lists.isEmpty())
+        assertTrue(data.tracks.isEmpty())
         assertEquals("3:07", stamp(187.4))
         assertEquals("1:02:05", stamp(3725.0))
     }

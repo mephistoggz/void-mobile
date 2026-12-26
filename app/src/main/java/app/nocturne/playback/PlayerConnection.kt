@@ -162,6 +162,13 @@ class PlayerConnection(private val context: Context, private val scope: Coroutin
         }
     }
 
+    fun previousTrack() = run { c ->
+        if (c.hasPreviousMediaItem()) {
+            c.seekToPreviousMediaItem()
+            if (c.playbackState == Player.STATE_IDLE) c.prepare()
+        }
+    }
+
     fun previous() = run { c ->
         c.seekToPrevious()
         if (c.playbackState == Player.STATE_IDLE) c.prepare()
@@ -170,6 +177,18 @@ class PlayerConnection(private val context: Context, private val scope: Coroutin
     fun seek(positionMs: Long) = run { c ->
         c.seekTo(positionMs)
         _position.value = positionMs
+    }
+
+    fun removeUpcoming(id: String) = run { c ->
+        val index = (0 until c.mediaItemCount).firstOrNull { it != c.currentMediaItemIndex && c.getMediaItemAt(it).mediaId == id }
+        if (index != null) c.removeMediaItem(index)
+    }
+
+    fun jumpId(id: String) = run { c ->
+        val index = (0 until c.mediaItemCount).firstOrNull { c.getMediaItemAt(it).mediaId == id } ?: return@run
+        c.seekToDefaultPosition(index)
+        c.prepare()
+        c.play()
     }
 
     fun jump(index: Int) = run { c ->

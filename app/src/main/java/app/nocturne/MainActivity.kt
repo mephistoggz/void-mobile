@@ -60,6 +60,7 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra(OPEN_PLAYER, false)) {
             model.showFeed = false
             model.showIdentify = false
+            model.widgetShare = intent.getBooleanExtra("widgetShare", false)
             model.showPlayer = true
         }
         // A link shared from YouTube or a browser is searched, which opens or plays what it points at.

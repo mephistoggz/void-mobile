@@ -62,7 +62,9 @@ fun HomeScreen(env: RowEnv) {
     val library by model.library.state.collectAsStateWithLifecycle()
     val prefs by model.settings.state.collectAsStateWithLifecycle()
     val account by model.account.state.collectAsStateWithLifecycle()
-    val recent = remember(library.history, library.tracks) { library.resolve(library.history.take(12)) }
+    val recent = remember(library.history, library.tracks, account.history) {
+        library.listeningHistory(account.history, limit = 12)
+    }
     val hour = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
     val stats by model.app.stats.state.collectAsStateWithLifecycle()
     // The summary is offered once about ten minutes have been listened to.
@@ -79,10 +81,10 @@ fun HomeScreen(env: RowEnv) {
         ) { model.open(if (local != null) Screen.LocalList(shelf.id) else Screen.AccountPlaylist(shelf.id)) }
     }
     // Lists that were played from, newest first. One that has since been deleted is simply left out.
-    val recentLists = library.recentLists.mapNotNull { r: RecentList ->
+    val recentLists = (library.recentLists + account.recentLists).mapNotNull { r: RecentList ->
         if (r.kind == "browse") ListCard("r:" + r.id, r.title, s.youtubeMusic, r.cover, null) { model.open(r) }
         else shelves.firstOrNull { it.id == r.id }?.let { card(it, "r:" + r.id) }
-    }
+    }.distinctBy { it.key }.take(12)
 
     LaunchedEffect(library.history.firstOrNull(), account.history, prefs.suggestions) { if (prefs.suggestions) model.refreshForYou() }
 
@@ -99,7 +101,7 @@ fun HomeScreen(env: RowEnv) {
                 Column(Modifier.statusBarsPadding().padding(start = 20.dp, end = 4.dp, top = 8.dp, bottom = 30.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            "VOID", style = MaterialTheme.typography.labelLarge, letterSpacing = 6.sp,
+                            "VOID MUSIC", style = MaterialTheme.typography.labelLarge, letterSpacing = 3.sp,
                             color = palette.muted, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f),
                         )
                         IconButton(onClick = { model.open(Screen.Settings) }) { Icon(Icons.Rounded.Settings, s.settings) }
@@ -140,7 +142,19 @@ fun HomeScreen(env: RowEnv) {
             }
         }
         if (recent.isEmpty() && recentLists.isEmpty()) {
-            item(key = "empty") {
+            if (account.reading || account.readFailed) {
+                item(key = "historyStatus") {
+                    Column(Modifier.padding(horizontal = 20.dp, vertical = 24.dp)) {
+                        Text(if (account.reading) s.readingHistory else s.historyProblem,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (!account.reading) {
+                            FilledTonalButton(onClick = { model.account.sync() }, modifier = Modifier.padding(top = 12.dp)) {
+                                Text(s.syncNow)
+                            }
+                        }
+                    }
+                }
+            } else item(key = "empty") {
                 Column(Modifier.padding(horizontal = 20.dp, vertical = 24.dp)) {
                     Text(s.emptyHome, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     FilledTonalButton(onClick = { model.select(Tab.Search) }, modifier = Modifier.padding(top = 12.dp)) {

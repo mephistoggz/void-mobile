@@ -28,7 +28,7 @@ object ClipMatch {
         val by = artist(track)
         if (mode == FeedMode.Normal || name.isBlank() || by.isBlank()) return emptyList()
         return if (mode == FeedMode.Amv) listOf("$by $name AMV shorts", "$name $by anime edit")
-        else listOf("$by $name official vertical video", "$by $name music video shorts")
+        else listOf("$by $name official music video", "$by $name official vertical video")
     }
 
     fun query(track: Track, mode: FeedMode) = queries(track, mode).firstOrNull().orEmpty()
@@ -63,12 +63,15 @@ object ClipMatch {
                 if (!credited || owner.endsWith(" topic") || text.hasAny(audioOnly)) return@mapNotNull null
                 // Label channels may simply publish "Artist - Song". Prefer explicitly marked clips.
                 val label = owner in setOf("netd muzik", "muzikplay", "poll production", "sony music turkiye", "dmc")
-                if (!marked && !channel && !label) return@mapNotNull null
+                if (!channel && !label) return@mapNotNull null
+                if (candidate.isShort || text.hasAny(listOf("fan made", "fanmade", "edit", "reupload", "teaser",
+                        "trailer", "shorts", "behind the scenes", "unofficial", "performance", "kesit"))) return@mapNotNull null
+                if (!channel && !contains(text, by)) return@mapNotNull null
                 if (track.duration > 0 && (duration > track.duration + 155 ||
                         (duration < track.duration - 60 && !candidate.isShort && !text.hasAny(portrait)))) return@mapNotNull null
             }
             val score = (if (credited) 90 else 0) + (if (channel) 25 else 0) +
-                (if (official) 80 else if (marked) 32 else 0) + (if (candidate.isShort) 65 else if (text.hasAny(portrait)) 20 else 0) -
+                (if (official) 80 else if (marked) 32 else 0) + (if (amv && candidate.isShort) 65 else if (text.hasAny(portrait)) 12 else 0) -
                 minOf(gap * .35, 30.0)
             candidate to score
         }.sortedByDescending { it.second }.map { it.first }.distinctBy { it.id }
