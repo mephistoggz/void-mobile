@@ -8,7 +8,7 @@ YouTube Music listelerini Android telefonuna indir, çevrimdışı dinle. Arabay
 
 Widget’lar ekrandaki alana uyum sağlar. Canvas yatay klipleri dikey kırpar. Ana sayfada son dinlenen listeler görünür. Akış’ta 12 saniye ilerleme olmazsa yeniden deneyebilirsin. Aşağıdaki bağlantı yayımdaki sürüme aittir.
 
-**[Android için Void’i indir](https://github.com/mephistoggz/void-mobile/raw/main/release/Void-1.5.2.apk)**
+**[Android için Void’i indir](https://github.com/mephistoggz/void-mobile/raw/main/release/Void-Music-2.0.1.apk)**
 
 ## Void 1.5.1
 
